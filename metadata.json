@@ -1,0 +1,6 @@
+{
+  "name": "OrateurMind",
+  "description": "Cartes mentales de discours structurés et mode pupitre hors-ligne pour orateurs sur mobile et tablette.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

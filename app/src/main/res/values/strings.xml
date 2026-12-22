@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">OrateurMind</string>
+    <string name="tab_library">Bibliothèque</string>
+    <string name="tab_mindmap">Carte Mentale</string>
+    <string name="tab_pupitre">Mode Pupitre</string>
+    <string name="action_new_talk">Nouveau discours</string>
+    <string name="action_import_outline">Importer un plan</string>
+    <string name="action_export_json">Exporter JSON</string>
+    <string name="action_import_json">Importer JSON</string>
+    <string name="action_export_pdf">Exporter PDF</string>
+    <string name="search_talks_hint">Rechercher par titre ou numéro…</string>
+    <string name="cd_search">Rechercher</string>
+    <string name="cd_clear_search">Effacer la recherche</string>
+    <string name="cd_duplicate_talk">Dupliquer le discours</string>
+    <string name="cd_delete_talk">Supprimer le discours</string>
+    <string name="cd_zoom_in">Zoomer</string>
+    <string name="cd_zoom_out">Dézoomer</string>
+    <string name="cd_recenter">Recentrer la carte</string>
+    <string name="cd_toggle_branch">Plier ou déplier la branche</string>
+    <string name="cd_move_up">Monter</string>
+    <string name="cd_move_down">Descendre</string>
+    <string name="cd_add_branch">Ajouter une branche principale</string>
+    <string name="cd_add_subnode">Ajouter un sous-nœud</string>
+    <string name="cd_edit_node">Modifier</string>
+    <string name="cd_timer_play_pause">Démarrer ou mettre en pause le chronomètre</string>
+    <string name="cd_timer_reset">Réinitialiser le chronomètre</string>
+    <string name="cd_text_smaller">Réduire la taille du texte</string>
+    <string name="cd_text_larger">Agrandir la taille du texte</string>
+    <string name="cd_exit_pupitre">Quitter le mode pupitre</string>
+    <string name="cd_close_dialog">Fermer</string>
+    <string name="cd_library_banner">Illustration OrateurMind</string>
+</resources>
