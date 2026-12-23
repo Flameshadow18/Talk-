@@ -44,6 +44,11 @@ export interface StudyReaderTarget {
   noteText?: string;
   localVerseText?: string;
   initialSource?: StudySource;
+  nodeType?: SubNodeType;
+  talkId?: string;
+  branchId?: string;
+  nodeId?: string;
+  imagePath?: string;
 }
 
 export interface TimerState {

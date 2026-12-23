@@ -34,6 +34,7 @@ interface PupitreViewProps {
   onToggleCountdown: () => void;
   onFocusBranch: (branchId: string) => void;
   onAdjustScale: (delta: number) => void;
+  onUpdateNodeImage: (branchId: string, nodeId: string, dataUrl: string) => Promise<void> | void;
 }
 
 export const PupitreView: React.FC<PupitreViewProps> = ({
@@ -47,6 +48,7 @@ export const PupitreView: React.FC<PupitreViewProps> = ({
   onToggleCountdown,
   onFocusBranch,
   onAdjustScale,
+  onUpdateNodeImage,
 }) => {
   const [readerTarget, setReaderTarget] = useState<StudyReaderTarget | null>(null);
   const [wakeLockActive, setWakeLockActive] = useState(false);
@@ -143,6 +145,16 @@ export const PupitreView: React.FC<PupitreViewProps> = ({
       : focusedRatio >= 0.8
         ? 'var(--warning)'
         : 'var(--ok)';
+
+  const liveReaderTarget: StudyReaderTarget | null = readerTarget
+    ? (() => {
+        if (!readerTarget.branchId || !readerTarget.nodeId) return readerTarget;
+        const b = talk.branches.find((br) => br.id === readerTarget.branchId);
+        const n = b?.subNodes.find((sn) => sn.id === readerTarget.nodeId);
+        if (!n) return readerTarget;
+        return { ...readerTarget, imagePath: n.imagePath };
+      })()
+    : null;
 
   return (
     <div className="pupitre-screen">
@@ -316,21 +328,37 @@ export const PupitreView: React.FC<PupitreViewProps> = ({
                           </span>
                         </div>
 
-                        {node.reference && (
+                        {(node.reference || node.type === 'MEDIA') && (
                           <div className="chip-row" onClick={(e) => e.stopPropagation()}>
                             <button
                               className="btn btn-outline btn-sm"
                               onClick={() =>
                                 setReaderTarget({
-                                  reference: node.reference,
+                                  reference: node.reference || 'Illustration',
                                   noteText: node.text,
                                   localVerseText: node.verseFullText,
                                   initialSource: 'JW_STUDY_BIBLE',
+                                  nodeType: node.type,
+                                  talkId: talk.id,
+                                  branchId: branch.id,
+                                  nodeId: node.id,
+                                  imagePath: node.imagePath,
                                 })
                               }
                             >
-                              <BookOpen size={14} /> {node.reference}
-                              {node.verseFullText ? ' — Lire le verset' : " — Édition d'étude"}
+                              {node.type === 'MEDIA' ? (
+                                <ImageIcon size={14} />
+                              ) : (
+                                <BookOpen size={14} />
+                              )}{' '}
+                              {node.reference || 'Illustration'}
+                              {node.type === 'MEDIA'
+                                ? node.imagePath
+                                  ? ' — Voir / modifier'
+                                  : ' — Ajouter une image'
+                                : node.verseFullText
+                                  ? ' — Lire le verset'
+                                  : " — Édition d'étude"}
                             </button>
                           </div>
                         )}
@@ -355,11 +383,33 @@ export const PupitreView: React.FC<PupitreViewProps> = ({
         {/* PC Side Navigator or Study Reader */}
         {isWideDesktop && (
           <aside className="split-aside" style={{ width: 380 }}>
-            {readerTarget ? (
+            {liveReaderTarget ? (
               <StudyReaderPanel
-                target={readerTarget}
+                target={liveReaderTarget}
                 textScale={timer.textScale}
                 onClose={() => setReaderTarget(null)}
+                onSaveLocalImage={
+                  liveReaderTarget.branchId && liveReaderTarget.nodeId
+                    ? async (dataUrl) => {
+                        await onUpdateNodeImage(
+                          liveReaderTarget.branchId!,
+                          liveReaderTarget.nodeId!,
+                          dataUrl
+                        );
+                      }
+                    : undefined
+                }
+                onRemoveLocalImage={
+                  liveReaderTarget.branchId && liveReaderTarget.nodeId
+                    ? async () => {
+                        await onUpdateNodeImage(
+                          liveReaderTarget.branchId!,
+                          liveReaderTarget.nodeId!,
+                          ''
+                        );
+                      }
+                    : undefined
+                }
               />
             ) : (
               <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -430,12 +480,34 @@ export const PupitreView: React.FC<PupitreViewProps> = ({
         )}
       </div>
 
-      {readerTarget && !isWideDesktop && (
+      {liveReaderTarget && !isWideDesktop && (
         <StudyReaderPanel
-          target={readerTarget}
+          target={liveReaderTarget}
           textScale={timer.textScale}
           asModal
           onClose={() => setReaderTarget(null)}
+          onSaveLocalImage={
+            liveReaderTarget.branchId && liveReaderTarget.nodeId
+              ? async (dataUrl) => {
+                  await onUpdateNodeImage(
+                    liveReaderTarget.branchId!,
+                    liveReaderTarget.nodeId!,
+                    dataUrl
+                  );
+                }
+              : undefined
+          }
+          onRemoveLocalImage={
+            liveReaderTarget.branchId && liveReaderTarget.nodeId
+              ? async () => {
+                  await onUpdateNodeImage(
+                    liveReaderTarget.branchId!,
+                    liveReaderTarget.nodeId!,
+                    ''
+                  );
+                }
+              : undefined
+          }
         />
       )}
     </div>

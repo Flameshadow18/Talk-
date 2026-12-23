@@ -26,6 +26,12 @@ import {
   saveDarkMode,
   saveTalks,
 } from './utils/storage';
+import {
+  buildNodeImageKey,
+  deleteNodeImage,
+  getAllNodeImages,
+  saveNodeImage,
+} from './utils/imageDb';
 import { LibraryView } from './components/LibraryView';
 import { MindMapView } from './components/MindMapView';
 import { PupitreView } from './components/PupitreView';
@@ -69,6 +75,42 @@ export function App() {
   useEffect(() => {
     saveTalks(talks);
   }, [talks]);
+
+  // Hydrate offline Base64 images saved in IndexedDB on startup
+  useEffect(() => {
+    let cancelled = false;
+    getAllNodeImages()
+      .then((imageMap) => {
+        if (cancelled) return;
+        const keys = Object.keys(imageMap);
+        if (keys.length === 0) return;
+        setTalks((prev) =>
+          prev.map((talk) => {
+            let talkChanged = false;
+            const nextBranches = talk.branches.map((branch) => {
+              let branchChanged = false;
+              const nextNodes = branch.subNodes.map((node) => {
+                const stored = imageMap[buildNodeImageKey(talk.id, node.id)];
+                if (stored && stored !== node.imagePath) {
+                  branchChanged = true;
+                  talkChanged = true;
+                  return { ...node, imagePath: stored };
+                }
+                return node;
+              });
+              return branchChanged ? { ...branch, subNodes: nextNodes } : branch;
+            });
+            return talkChanged ? { ...talk, branches: nextBranches } : talk;
+          })
+        );
+      })
+      .catch(() => {
+        // IndexedDB indisponible : repli automatique sur localStorage
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     saveDarkMode(isDark);
@@ -226,6 +268,33 @@ export function App() {
               textScale: Math.max(0.8, Math.min(1.6, Number((prev.textScale + delta).toFixed(2)))),
             }))
           }
+          onUpdateNodeImage={async (branchId, nodeId, dataUrl) => {
+            if (!activeTalk) return;
+            const key = buildNodeImageKey(activeTalk.id, nodeId);
+            try {
+              if (dataUrl) {
+                await saveNodeImage(key, dataUrl);
+              } else {
+                await deleteNodeImage(key);
+              }
+            } catch {
+              // Continuer avec le state React / localStorage si IndexedDB échoue
+            }
+            mutateActiveTalk((t) => ({
+              ...t,
+              branches: t.branches.map((b) =>
+                b.id === branchId
+                  ? {
+                      ...b,
+                      subNodes: b.subNodes.map((n) =>
+                        n.id === nodeId ? { ...n, imagePath: dataUrl } : n
+                      ),
+                    }
+                  : b
+              ),
+            }));
+            showToast(dataUrl ? 'Image enregistrée hors ligne' : 'Image supprimée');
+          }}
         />
         {toast && <div className="toast">{toast}</div>}
       </>
