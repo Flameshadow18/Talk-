@@ -3,8 +3,8 @@
   "short_name": "OrateurMind",
   "description": "Cartes mentales de discours structurés et mode pupitre clair ou sombre hors-ligne.",
   "lang": "fr",
-  "start_url": "/Orateur-mind/",
-  "scope": "/Orateur-mind/",
+  "start_url": "/Talk-/",
+  "scope": "/Talk-/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#FAF8F5",
@@ -12,19 +12,19 @@
   "categories": ["productivity", "education", "utilities"],
   "icons": [
     {
-      "src": "/Orateur-mind/icons/icon-192.png",
+      "src": "/Talk-/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/Orateur-mind/icons/icon-512.png",
+      "src": "/Talk-/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/Orateur-mind/icons/icon-maskable-512.png",
+      "src": "/Talk-/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
