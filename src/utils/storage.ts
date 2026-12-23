@@ -3,6 +3,10 @@ import { SpeechLibraryBackup, SpeechTalk } from '../types/speech';
 
 const STORAGE_TALKS_KEY = 'orateurmind_talks_v1';
 const STORAGE_DARK_MODE_KEY = 'fil_dorateur_dark_mode';
+const STORAGE_GEMINI_API_KEY = 'orateurmind_gemini_api_key';
+const STORAGE_GEMINI_IMAGE_MODEL = 'orateurmind_gemini_image_model';
+
+export const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image';
 
 export function loadTalks(): SpeechTalk[] {
   try {
@@ -43,6 +47,53 @@ export function loadDarkMode(): boolean {
 export function saveDarkMode(isDark: boolean): void {
   try {
     localStorage.setItem(STORAGE_DARK_MODE_KEY, isDark ? 'true' : 'false');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadGeminiApiKey(): string {
+  try {
+    return (localStorage.getItem(STORAGE_GEMINI_API_KEY) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function saveGeminiApiKey(apiKey: string): void {
+  try {
+    const trimmed = apiKey.trim();
+    if (trimmed) {
+      localStorage.setItem(STORAGE_GEMINI_API_KEY, trimmed);
+    } else {
+      localStorage.removeItem(STORAGE_GEMINI_API_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearGeminiApiKey(): void {
+  try {
+    localStorage.removeItem(STORAGE_GEMINI_API_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadGeminiImageModel(): string {
+  try {
+    const saved = (localStorage.getItem(STORAGE_GEMINI_IMAGE_MODEL) ?? '').trim();
+    return saved || DEFAULT_GEMINI_IMAGE_MODEL;
+  } catch {
+    return DEFAULT_GEMINI_IMAGE_MODEL;
+  }
+}
+
+export function saveGeminiImageModel(model: string): void {
+  try {
+    const trimmed = model.trim() || DEFAULT_GEMINI_IMAGE_MODEL;
+    localStorage.setItem(STORAGE_GEMINI_IMAGE_MODEL, trimmed);
   } catch {
     // Ignore storage errors
   }

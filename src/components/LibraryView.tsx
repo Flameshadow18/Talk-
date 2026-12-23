@@ -10,6 +10,7 @@ import {
   Play,
   Printer,
   Search,
+  Settings,
   Sun,
   Trash2,
   Upload,
@@ -33,6 +34,7 @@ interface LibraryViewProps {
   activeTalkId: string | null;
   isDark: boolean;
   onToggleDark: () => void;
+  onOpenSettings: () => void;
   onSearchChange: (q: string) => void;
   onOpenMindMap: (talk: SpeechTalk) => void;
   onOpenPupitre: (talk: SpeechTalk) => void;
@@ -52,6 +54,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   activeTalkId,
   isDark,
   onToggleDark,
+  onOpenSettings,
   onSearchChange,
   onOpenMindMap,
   onOpenPupitre,
@@ -80,14 +83,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <h2>Bibliothèque</h2>
               <p>Vos discours structurés et plans minutés, 100 % hors-ligne</p>
             </div>
-            <button
-              className="btn btn-outline btn-sm"
-              onClick={onToggleDark}
-              aria-label="Basculer entre thème clair et sombre"
-            >
-              {isDark ? <Sun size={16} /> : <Moon size={16} />}
-              {isDark ? 'Clair' : 'Sombre'}
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={onOpenSettings}
+                aria-label="Ouvrir les paramètres Gemini"
+              >
+                <Settings size={16} /> Paramètres
+              </button>
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={onToggleDark}
+                aria-label="Basculer entre thème clair et sombre"
+              >
+                {isDark ? <Sun size={16} /> : <Moon size={16} />}
+                {isDark ? 'Clair' : 'Sombre'}
+              </button>
+            </div>
           </div>
 
           <div className="hero-banner">

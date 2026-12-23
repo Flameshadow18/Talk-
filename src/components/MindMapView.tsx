@@ -34,6 +34,8 @@ interface MindMapViewProps {
   talk: SpeechTalk | null;
   isDark: boolean;
   onToggleDark: () => void;
+  onOpenSettings: () => void;
+  settingsVersion: number;
   onOpenPupitre: (talk: SpeechTalk) => void;
   onEditCentral: () => void;
   onAddBranch: (title: string, durationMinutes: number, colorIndex: number) => void;
@@ -52,6 +54,8 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
   talk,
   isDark,
   onToggleDark,
+  onOpenSettings,
+  settingsVersion,
   onOpenPupitre,
   onEditCentral,
   onAddBranch,
@@ -554,6 +558,8 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
           onOpenStudyReader={(ref, note, local) =>
             setReaderTarget({ reference: ref, noteText: note, localVerseText: local })
           }
+          onOpenSettings={onOpenSettings}
+          settingsVersion={settingsVersion}
           onSave={(node) => {
             onAddSubNode(addingSubNodeBranchId, node);
             setAddingSubNodeBranchId(null);
@@ -568,6 +574,8 @@ export const MindMapView: React.FC<MindMapViewProps> = ({
           onOpenStudyReader={(ref, note, local) =>
             setReaderTarget({ reference: ref, noteText: note, localVerseText: local })
           }
+          onOpenSettings={onOpenSettings}
+          settingsVersion={settingsVersion}
           onSave={(node) => {
             onUpdateSubNode(editingSubNode.branchId, editingSubNode.node.id, node);
             setEditingSubNode(null);

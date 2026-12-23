@@ -5,6 +5,7 @@ import {
   Library,
   Moon,
   PlayCircle,
+  Settings,
   Sun,
 } from 'lucide-react';
 import {
@@ -35,7 +36,7 @@ import {
 import { LibraryView } from './components/LibraryView';
 import { MindMapView } from './components/MindMapView';
 import { PupitreView } from './components/PupitreView';
-import { ImportOutlineModal, TalkMetaModal } from './components/Modals';
+import { ImportOutlineModal, SettingsModal, TalkMetaModal } from './components/Modals';
 import { StudyReaderPanel } from './components/StudyReaderPanel';
 
 const INITIAL_TIMER: TimerState = {
@@ -59,6 +60,8 @@ export function App() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingMetaTalk, setEditingMetaTalk] = useState<SpeechTalk | null>(null);
   const [showImportOutlineModal, setShowImportOutlineModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settingsVersion, setSettingsVersion] = useState(0);
   const [portalReader, setPortalReader] = useState<StudyReaderTarget | null>(null);
   const [printTalk, setPrintTalk] = useState<SpeechTalk | null>(null);
 
@@ -358,6 +361,14 @@ export function App() {
           <button
             className="btn btn-outline btn-sm"
             style={{ width: '100%' }}
+            onClick={() => setShowSettingsModal(true)}
+          >
+            <Settings size={15} /> Paramètres (IA Gemini)
+          </button>
+
+          <button
+            className="btn btn-outline btn-sm"
+            style={{ width: '100%' }}
             onClick={() => setIsDark((d) => !d)}
           >
             {isDark ? <Sun size={15} /> : <Moon size={15} />}
@@ -398,6 +409,15 @@ export function App() {
           <button
             className="rail-item"
             style={{ marginTop: 'auto' }}
+            onClick={() => setShowSettingsModal(true)}
+            aria-label="Paramètres IA Gemini"
+            title="Paramètres"
+          >
+            <Settings size={19} />
+            <span>Réglages</span>
+          </button>
+          <button
+            className="rail-item"
             onClick={() => setIsDark((d) => !d)}
             aria-label="Basculer thème"
           >
@@ -414,6 +434,7 @@ export function App() {
               activeTalkId={activeTalk?.id ?? null}
               isDark={isDark}
               onToggleDark={() => setIsDark((d) => !d)}
+              onOpenSettings={() => setShowSettingsModal(true)}
               onSearchChange={setSearchQuery}
               onOpenMindMap={(talk) => {
                 setActiveTalkId(talk.id);
@@ -478,6 +499,8 @@ export function App() {
               talk={activeTalk}
               isDark={isDark}
               onToggleDark={() => setIsDark((d) => !d)}
+              onOpenSettings={() => setShowSettingsModal(true)}
+              settingsVersion={settingsVersion}
               onOpenPupitre={openInPupitre}
               onEditCentral={() => activeTalk && setEditingMetaTalk(activeTalk)}
               onAddBranch={(title, durationMinutes, colorIndex) =>
@@ -531,17 +554,35 @@ export function App() {
                   branches: t.branches.filter((b) => b.id !== branchId),
                 }))
               }
-              onAddSubNode={(branchId, node) =>
+              onAddSubNode={(branchId, node) => {
+                const newNodeId = uid();
+                if (activeTalk && node.imagePath) {
+                  saveNodeImage(buildNodeImageKey(activeTalk.id, newNodeId), node.imagePath).catch(
+                    () => {
+                      // Repli automatique sur localStorage
+                    }
+                  );
+                }
                 mutateActiveTalk((t) => ({
                   ...t,
                   branches: t.branches.map((b) =>
                     b.id === branchId
-                      ? { ...b, subNodes: [...b.subNodes, { ...node, id: uid() }] }
+                      ? { ...b, subNodes: [...b.subNodes, { ...node, id: newNodeId }] }
                       : b
                   ),
-                }))
-              }
-              onUpdateSubNode={(branchId, nodeId, node) =>
+                }));
+              }}
+              onUpdateSubNode={(branchId, nodeId, node) => {
+                if (activeTalk) {
+                  const key = buildNodeImageKey(activeTalk.id, nodeId);
+                  if (node.imagePath) {
+                    saveNodeImage(key, node.imagePath).catch(() => {
+                      // Repli automatique sur localStorage
+                    });
+                  } else {
+                    deleteNodeImage(key).catch(() => {});
+                  }
+                }
                 mutateActiveTalk((t) => ({
                   ...t,
                   branches: t.branches.map((b) =>
@@ -552,8 +593,8 @@ export function App() {
                         }
                       : b
                   ),
-                }))
-              }
+                }));
+              }}
               onMoveSubNode={(branchId, nodeId, delta) =>
                 mutateActiveTalk((t) => ({
                   ...t,
@@ -568,7 +609,10 @@ export function App() {
                   }),
                 }))
               }
-              onDeleteSubNode={(branchId, nodeId) =>
+              onDeleteSubNode={(branchId, nodeId) => {
+                if (activeTalk) {
+                  deleteNodeImage(buildNodeImageKey(activeTalk.id, nodeId)).catch(() => {});
+                }
                 mutateActiveTalk((t) => ({
                   ...t,
                   branches: t.branches.map((b) =>
@@ -576,8 +620,8 @@ export function App() {
                       ? { ...b, subNodes: b.subNodes.filter((n) => n.id !== nodeId) }
                       : b
                   ),
-                }))
-              }
+                }));
+              }}
             />
           )}
         </main>
@@ -671,6 +715,20 @@ export function App() {
           target={portalReader}
           asModal
           onClose={() => setPortalReader(null)}
+        />
+      )}
+
+      {showSettingsModal && (
+        <SettingsModal
+          onClose={() => setShowSettingsModal(false)}
+          onSaved={(hasKey) => {
+            setSettingsVersion((v) => v + 1);
+            showToast(
+              hasKey
+                ? 'Clé API Gemini enregistrée dans localStorage'
+                : 'Clé API Gemini supprimée de ce navigateur'
+            );
+          }}
         />
       )}
 

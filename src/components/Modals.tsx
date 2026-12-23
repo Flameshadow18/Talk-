@@ -1,9 +1,15 @@
 import React, { useRef, useState } from 'react';
 import {
   BookOpen,
+  ExternalLink,
+  Eye,
+  EyeOff,
   ImagePlus,
+  KeyRound,
   Minus,
   Plus,
+  Settings,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -28,12 +34,21 @@ import {
   JW_STUDY_BIBLE_EDITION_LABEL,
   findLocalNwtVerse,
 } from '../utils/jwOrgHelper';
-import { compressImageFileToDataUrl } from '../utils/storage';
 import {
+  clearGeminiApiKey,
+  compressImageFileToDataUrl,
+  loadGeminiApiKey,
+  loadGeminiImageModel,
+  saveGeminiApiKey,
+  saveGeminiImageModel,
+} from '../utils/storage';
+import {
+  GEMINI_IMAGE_MODELS,
   ILLUSTRATION_STYLES,
   IllustrationStyle,
-  generatePlaceholderIllustration,
-} from '../utils/aiPlaceholder';
+  generateIllustrationWithGemini,
+  getGeminiModelLabel,
+} from '../utils/geminiImage';
 
 /* ---------- Create / Edit Talk Modal ---------- */
 interface TalkMetaModalProps {
@@ -578,11 +593,13 @@ export const BranchModal: React.FC<BranchModalProps> = ({
   );
 };
 
-/* ---------- SubNode Edit Modal (with Official JW links, Gallery Upload & AI Preview) ---------- */
+/* ---------- SubNode Edit Modal (with Official JW links, Gallery Upload & Gemini AI) ---------- */
 interface SubNodeModalProps {
   initialNode: SubNode | null;
   onClose: () => void;
   onOpenStudyReader: (reference: string, noteText: string, localVerseText: string) => void;
+  onOpenSettings?: () => void;
+  settingsVersion?: number;
   onSave: (node: Omit<SubNode, 'id'>) => void;
   onDelete?: () => void;
 }
@@ -598,6 +615,8 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
   initialNode,
   onClose,
   onOpenStudyReader,
+  onOpenSettings,
+  settingsVersion = 0,
   onSave,
   onDelete,
 }) => {
@@ -613,9 +632,16 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiPreview, setAiPreview] = useState<string | null>(null);
+  const [aiModelUsed, setAiModelUsed] = useState<string | null>(null);
 
   const imgInputRef = useRef<HTMLInputElement>(null);
   const matchedLocalVerse = reference.trim() ? findLocalNwtVerse(reference) : null;
+
+  // Read live key/model from localStorage whenever settingsVersion updates
+  void settingsVersion;
+  const savedGeminiKey = loadGeminiApiKey();
+  const savedGeminiModel = loadGeminiImageModel();
+  const hasGeminiKey = savedGeminiKey.length > 0;
 
   const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -629,14 +655,30 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
     e.target.value = '';
   };
 
-  const runAiPreview = async () => {
+  const runGeminiGeneration = async () => {
+    const apiKey = loadGeminiApiKey();
+    const model = loadGeminiImageModel();
+    if (!apiKey) {
+      setAiError(
+        "Aucune clé API Gemini n'est enregistrée. Ajoutez-la dans les Paramètres avant de générer."
+      );
+      return;
+    }
+
     setAiLoading(true);
     setAiError(null);
-    const res = await generatePlaceholderIllustration(aiPrompt, aiStyle, reference);
+    const res = await generateIllustrationWithGemini({
+      apiKey,
+      model,
+      prompt: aiPrompt,
+      style: aiStyle,
+      contextTitle: reference,
+    });
     if (res.ok && res.dataUrl) {
       setAiPreview(res.dataUrl);
+      setAiModelUsed(res.modelUsed ?? model);
     } else {
-      setAiError(res.error ?? 'Échec de création de l’aperçu.');
+      setAiError(res.error ?? 'Échec de génération via Gemini.');
     }
     setAiLoading(false);
   };
@@ -793,11 +835,12 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
                   const seed = [text.trim(), reference.trim()].filter(Boolean).join(' — ');
                   setAiPrompt(seed);
                   setAiPreview(null);
+                  setAiModelUsed(null);
                   setAiError(null);
                   setShowAiDialog(true);
                 }}
               >
-                <Sparkles size={15} /> Générer par IA (aperçu)
+                <Sparkles size={15} /> Générer avec Gemini (IA)
               </button>
               <button
                 type="button"
@@ -846,26 +889,72 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Sparkles size={18} style={{ color: 'var(--primary)' }} /> Illustration par IA
+                <Sparkles size={18} style={{ color: 'var(--primary)' }} /> Illustration par IA (Gemini)
               </h3>
-              <button className="icon-btn" onClick={() => setShowAiDialog(false)}>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowAiDialog(false)}
+                aria-label="Fermer"
+              >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="notice-box">
-              <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                La génération d'images par IA (Gemini) nécessite Firebase AI Logic. Comme Firebase
-                n'est pas activé, l'application crée des aperçus exemples clairement identifiés.
-              </span>
-            </div>
+            {hasGeminiKey ? (
+              <div className="status-ok-box">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <ShieldCheck size={17} style={{ color: 'var(--ok)', flexShrink: 0 }} />
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ display: 'block', fontSize: '0.8rem' }}>
+                      Clé API Gemini configurée (localStorage)
+                    </strong>
+                    <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                      Modèle : {getGeminiModelLabel(savedGeminiModel)}
+                    </span>
+                  </div>
+                </div>
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={onOpenSettings}
+                  >
+                    <Settings size={14} /> Paramètres
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="notice-box" style={{ flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <KeyRound size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    Aucune clé API Gemini n'est encore enregistrée. Saisissez votre clé personnelle
+                    dans les Paramètres : elle restera stockée uniquement dans le{' '}
+                    <code>localStorage</code> de votre navigateur.
+                  </span>
+                </div>
+                {onOpenSettings && (
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={onOpenSettings}
+                    >
+                      <Settings size={14} /> Configurer ma clé API
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="field">
               <label>Décrivez l'illustration souhaitée</label>
               <textarea
                 className="textarea"
                 rows={2}
+                disabled={aiLoading}
+                placeholder="Ex. : Une boussole lumineuse posée sur un chemin calme au lever du soleil"
                 value={aiPrompt}
                 onChange={(e) => {
                   setAiPrompt(e.target.value);
@@ -879,6 +968,7 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
                 <button
                   key={s}
                   type="button"
+                  disabled={aiLoading}
                   className={`chip ${aiPrompt.trim() === s ? 'selected' : ''}`}
                   onClick={() => setAiPrompt(s)}
                 >
@@ -894,6 +984,7 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
                   <button
                     key={st.id}
                     type="button"
+                    disabled={aiLoading}
                     className={`chip ${aiStyle.id === st.id ? 'selected' : ''}`}
                     onClick={() => setAiStyle(st)}
                   >
@@ -903,37 +994,48 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
               </div>
             </div>
 
-            {aiError && <div style={{ color: 'var(--danger)', fontSize: '0.84rem' }}>{aiError}</div>}
+            {aiError && <div className="error-box">{aiError}</div>}
 
             <button
+              type="button"
               className="btn btn-primary"
-              disabled={aiLoading || !aiPrompt.trim()}
-              onClick={runAiPreview}
+              disabled={aiLoading || !aiPrompt.trim() || !hasGeminiKey}
+              onClick={runGeminiGeneration}
             >
               {aiPreview ? <RefreshCw size={16} /> : <Sparkles size={16} />}
-              {aiLoading ? "Création de l'aperçu…" : 'Générer un aperçu exemple'}
+              {aiLoading
+                ? 'Génération via Gemini en cours… (10 à 30 s)'
+                : aiPreview
+                  ? 'Régénérer avec Gemini'
+                  : 'Générer avec Gemini'}
             </button>
 
             {aiPreview && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <img
                   src={aiPreview}
-                  alt="Aperçu exemple"
+                  alt="Illustration générée par Gemini"
                   style={{ width: '100%', borderRadius: 12, border: '1px solid var(--outline-soft)' }}
                 />
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                  Aperçu exemple • Activez Firebase pour générer avec Gemini
+                <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                  Image générée par Gemini ({aiModelUsed ?? savedGeminiModel}) • enregistrée hors
+                  ligne dans votre navigateur dès validation.
                 </span>
               </div>
             )}
 
             <div className="modal-footer">
-              <button className="btn btn-ghost" onClick={() => setShowAiDialog(false)}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowAiDialog(false)}
+              >
                 Annuler
               </button>
               <button
+                type="button"
                 className="btn btn-primary"
-                disabled={!aiPreview}
+                disabled={!aiPreview || aiLoading}
                 onClick={() => {
                   if (aiPreview) {
                     setImagePath(aiPreview);
@@ -948,5 +1050,148 @@ export const SubNodeModal: React.FC<SubNodeModalProps> = ({
         </div>
       )}
     </>
+  );
+};
+
+/* ---------- Settings Modal (Gemini API Key stored strictly in localStorage) ---------- */
+interface SettingsModalProps {
+  onClose: () => void;
+  onSaved?: (hasKey: boolean) => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSaved }) => {
+  const [apiKey, setApiKey] = useState<string>(() => loadGeminiApiKey());
+  const [model, setModel] = useState<string>(() => loadGeminiImageModel());
+  const [showKey, setShowKey] = useState(false);
+  const [hadSavedKey, setHadSavedKey] = useState<boolean>(() => loadGeminiApiKey().length > 0);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = apiKey.trim();
+    saveGeminiApiKey(cleaned);
+    saveGeminiImageModel(model);
+    setHadSavedKey(cleaned.length > 0);
+    onSaved?.(cleaned.length > 0);
+    onClose();
+  };
+
+  const handleClear = () => {
+    clearGeminiApiKey();
+    setApiKey('');
+    setHadSavedKey(false);
+    onSaved?.(false);
+  };
+
+  return (
+    <div className="modal-backdrop" style={{ zIndex: 85 }} onClick={onClose}>
+      <form
+        className="modal-card"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSave}
+      >
+        <div className="modal-header">
+          <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Settings size={19} style={{ color: 'var(--primary)' }} /> Paramètres — IA Gemini
+          </h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="notice-box">
+          <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            Votre clé API Gemini est enregistrée <strong>uniquement dans le localStorage</strong> de
+            ce navigateur. Elle n'est envoyée à aucun serveur intermédiaire — les requêtes partent
+            directement vers l'API officielle Google Gemini (<code>generativelanguage.googleapis.com</code>).
+          </span>
+        </div>
+
+        {hadSavedKey && (
+          <div className="status-ok-box">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={16} style={{ color: 'var(--ok)', flexShrink: 0 }} />
+              <span>Une clé API Gemini est actuellement enregistrée sur cet appareil.</span>
+            </div>
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor="gemini-api-key-input">Clé API Gemini</label>
+          <div className="input-with-action">
+            <input
+              id="gemini-api-key-input"
+              className="input"
+              type={showKey ? 'text' : 'password'}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Collez votre clé API (ex: AIza...)"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+            />
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setShowKey((s) => !s)}
+              aria-label={showKey ? 'Masquer la clé API' : 'Afficher la clé API'}
+              title={showKey ? 'Masquer' : 'Afficher'}
+            >
+              {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+          <a
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              fontSize: '0.78rem',
+              color: 'var(--primary)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              width: 'fit-content',
+              marginTop: 2,
+              textDecoration: 'none',
+            }}
+          >
+            Obtenir une clé API sur Google AI Studio <ExternalLink size={12} />
+          </a>
+        </div>
+
+        <div className="field">
+          <label htmlFor="gemini-image-model-select">Modèle de génération d'image</label>
+          <select
+            id="gemini-image-model-select"
+            className="input"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+          >
+            {GEMINI_IMAGE_MODELS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="modal-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          {hadSavedKey ? (
+            <button type="button" className="btn btn-danger" onClick={handleClear}>
+              <Trash2 size={15} /> Supprimer la clé
+            </button>
+          ) : (
+            <span />
+          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Annuler
+            </button>
+            <button type="submit" className="btn btn-primary">
+              <Check size={16} /> Enregistrer
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
   );
 };
