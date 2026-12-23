@@ -1,27 +1,30 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.dp
 
-private val OrateurLightColorScheme = lightColorScheme(
-    primary = IndigoPrimary,
-    onPrimary = IndigoOnPrimary,
-    primaryContainer = IndigoContainer,
-    onPrimaryContainer = IndigoOnContainer,
-    secondary = AmberSecondary,
-    onSecondary = AmberOnSecondary,
-    secondaryContainer = AmberContainer,
-    onSecondaryContainer = AmberOnContainer,
-    tertiary = CyanTertiary,
-    onTertiary = CyanOnTertiary,
-    tertiaryContainer = CyanContainer,
-    onTertiaryContainer = CyanOnContainer,
+val LocalIsDarkTheme = compositionLocalOf { false }
+
+private val FilDorateurLightColorScheme = lightColorScheme(
+    primary = PrimaryLight,
+    onPrimary = OnPrimaryLight,
+    primaryContainer = PrimaryContainerLight,
+    onPrimaryContainer = OnPrimaryContainerLight,
+    secondary = SecondaryLight,
+    onSecondary = OnSecondaryLight,
+    secondaryContainer = SecondaryContainerLight,
+    onSecondaryContainer = OnSecondaryContainerLight,
+    tertiary = TertiaryLight,
+    onTertiary = OnTertiaryLight,
+    tertiaryContainer = TertiaryContainerLight,
+    onTertiaryContainer = OnTertiaryContainerLight,
     background = LightBackground,
     onBackground = LightTextPrimary,
     surface = LightSurface,
@@ -29,20 +32,22 @@ private val OrateurLightColorScheme = lightColorScheme(
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightTextSecondary,
     outline = LightOutline,
-    error = AlertSoftRed
+    error = AlertSoftRedLight
 )
 
-private val OrateurDarkColorScheme = darkColorScheme(
-    primary = DarkIndigoPrimary,
-    onPrimary = DarkIndigoOnPrimary,
-    primaryContainer = DarkIndigoContainer,
-    onPrimaryContainer = DarkIndigoOnContainer,
-    secondary = DarkAmberSecondary,
-    onSecondary = DarkAmberOnSecondary,
-    secondaryContainer = DarkAmberContainer,
-    onSecondaryContainer = DarkAmberOnContainer,
-    tertiary = DarkCyanTertiary,
-    onTertiary = DarkCyanOnTertiary,
+private val FilDorateurDarkColorScheme = darkColorScheme(
+    primary = PrimaryDark,
+    onPrimary = OnPrimaryDark,
+    primaryContainer = PrimaryContainerDark,
+    onPrimaryContainer = OnPrimaryContainerDark,
+    secondary = SecondaryDark,
+    onSecondary = OnSecondaryDark,
+    secondaryContainer = SecondaryContainerDark,
+    onSecondaryContainer = OnSecondaryContainerDark,
+    tertiary = TertiaryDark,
+    onTertiary = OnTertiaryDark,
+    tertiaryContainer = TertiaryContainerDark,
+    onTertiaryContainer = OnTertiaryContainerDark,
     background = PupitreNightBg,
     onBackground = PupitreTextPrimary,
     surface = PupitreSurface,
@@ -62,15 +67,17 @@ val OrateurShapes = Shapes(
 
 @Composable
 fun OrateurMindTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) OrateurDarkColorScheme else OrateurLightColorScheme
+    val colorScheme = if (darkTheme) FilDorateurDarkColorScheme else FilDorateurLightColorScheme
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = OrateurTypography,
-        shapes = OrateurShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = OrateurTypography,
+            shapes = OrateurShapes,
+            content = content
+        )
+    }
 }

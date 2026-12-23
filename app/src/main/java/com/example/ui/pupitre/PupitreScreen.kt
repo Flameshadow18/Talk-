@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +35,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -48,8 +52,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +65,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -78,24 +92,30 @@ import com.example.model.SpeechTalk
 import com.example.model.SubNode
 import com.example.model.SubNodeType
 import com.example.ui.PupitreTimerState
+import com.example.ui.components.JwStudyReaderDialog
+import com.example.ui.components.JwStudyReaderPanel
+import com.example.ui.components.StudyReaderTarget
+import com.example.ui.components.StudySource
 import com.example.ui.components.SubNodeTypeChip
 import com.example.ui.components.branchColorForIndex
 import com.example.ui.components.formatDurationTimer
 import com.example.ui.theme.AlertOrange
+import com.example.ui.theme.AlertOrangeLight
 import com.example.ui.theme.AlertSoftRed
+import com.example.ui.theme.AlertSoftRedLight
 import com.example.ui.theme.EmeraldOk
-import com.example.ui.theme.PupitreNightBg
-import com.example.ui.theme.PupitreOutline
-import com.example.ui.theme.PupitreSurface
-import com.example.ui.theme.PupitreSurfaceElevated
-import com.example.ui.theme.PupitreTextPrimary
-import com.example.ui.theme.PupitreTextSecondary
+import com.example.ui.theme.EmeraldOkLight
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.NodeVerseReadColor
+import com.example.ui.theme.NodeVerseReadColorLight
 import java.io.File
 
 @Composable
 fun PupitreScreen(
     talk: SpeechTalk?,
     timerState: PupitreTimerState,
+    isDarkMode: Boolean,
+    onToggleDarkMode: () -> Unit,
     onExitPupitre: () -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
@@ -115,11 +135,65 @@ fun PupitreScreen(
 
     var versePopupNode by remember { mutableStateOf<SubNode?>(null) }
     var illustrationPopupNode by remember { mutableStateOf<SubNode?>(null) }
+    var studyReaderTarget by remember { mutableStateOf<StudyReaderTarget?>(null) }
+    var isDesktopSplitMode by remember { mutableStateOf(false) }
+
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(talk?.id) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    val colors = MaterialTheme.colorScheme
 
     Surface(
-        modifier = modifier.fillMaxSize(),
-        color = PupitreNightBg,
-        contentColor = PupitreTextPrimary
+        modifier = modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || talk == null) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.Spacebar -> {
+                        onToggleTimer()
+                        true
+                    }
+                    Key.R -> {
+                        onResetTimer()
+                        true
+                    }
+                    Key.Equals, Key.NumPadAdd -> {
+                        onAdjustTextScale(0.1f)
+                        true
+                    }
+                    Key.Minus, Key.NumPadSubtract -> {
+                        onAdjustTextScale(-0.1f)
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        val idx = talk.branches.indexOfFirst { it.id == timerState.activeBranchId }
+                        val nextIdx = (idx + 1).coerceIn(0, (talk.branches.size - 1).coerceAtLeast(0))
+                        talk.branches.getOrNull(nextIdx)?.let { onFocusBranch(it.id) }
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        val idx = talk.branches.indexOfFirst { it.id == timerState.activeBranchId }
+                        val prevIdx = (idx - 1).coerceIn(0, (talk.branches.size - 1).coerceAtLeast(0))
+                        talk.branches.getOrNull(prevIdx)?.let { onFocusBranch(it.id) }
+                        true
+                    }
+                    Key.Escape -> {
+                        when {
+                            studyReaderTarget != null -> { studyReaderTarget = null; true }
+                            versePopupNode != null -> { versePopupNode = null; true }
+                            illustrationPopupNode != null -> { illustrationPopupNode = null; true }
+                            else -> false
+                        }
+                    }
+                    else -> false
+                }
+            },
+        color = colors.background,
+        contentColor = colors.onBackground
     ) {
         if (talk == null) {
             Box(
@@ -132,7 +206,7 @@ fun PupitreScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Aucun discours sélectionné", color = PupitreTextPrimary)
+                    Text("Aucun discours sélectionné", color = colors.onBackground)
                     Button(onClick = onExitPupitre) {
                         Text("Retour à la bibliothèque")
                     }
@@ -153,6 +227,8 @@ fun PupitreScreen(
                 talk = talk,
                 activeBranch = activeBranch,
                 timerState = timerState,
+                isDarkMode = isDarkMode,
+                onToggleDarkMode = onToggleDarkMode,
                 onExitPupitre = onExitPupitre,
                 onToggleTimer = onToggleTimer,
                 onResetTimer = onResetTimer,
@@ -162,40 +238,109 @@ fun PupitreScreen(
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isWideTablet = maxWidth >= 840.dp
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 980.dp)
-                        .align(Alignment.TopCenter),
-                    contentPadding = PaddingValues(
-                        start = if (isWideTablet) 28.dp else 14.dp,
-                        end = if (isWideTablet) 28.dp else 14.dp,
-                        top = 12.dp,
-                        bottom = 36.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    item {
-                        PupitreCentralHeader(
-                            talk = talk,
-                            textScale = timerState.textScale
-                        )
-                    }
+                val isDesktopSplit = maxWidth >= 960.dp
+                isDesktopSplitMode = isDesktopSplit
 
-                    itemsIndexed(talk.branches, key = { _, branch -> branch.id }) { index, branch ->
-                        val isFocused = activeBranch?.id == branch.id
-                        val branchElapsed = timerState.branchElapsedSeconds[branch.id] ?: 0L
-                        PupitreBranchCard(
-                            orderNumber = index + 1,
-                            branch = branch,
-                            isFocused = isFocused,
-                            branchElapsedSeconds = branchElapsed,
-                            textScale = timerState.textScale,
-                            onFocus = { onFocusBranch(branch.id) },
-                            onOpenVerse = { node -> versePopupNode = node },
-                            onOpenIllustration = { node -> illustrationPopupNode = node }
-                        )
+                val outlineList: @Composable (Modifier) -> Unit = { listMod ->
+                    LazyColumn(
+                        modifier = listMod.fillMaxHeight(),
+                        contentPadding = PaddingValues(
+                            start = if (isWideTablet) 24.dp else 14.dp,
+                            end = if (isWideTablet) 24.dp else 14.dp,
+                            top = 12.dp,
+                            bottom = 36.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        item {
+                            PupitreCentralHeader(
+                                talk = talk,
+                                textScale = timerState.textScale
+                            )
+                        }
+
+                        itemsIndexed(talk.branches, key = { _, branch -> branch.id }) { index, branch ->
+                            val isFocused = activeBranch?.id == branch.id
+                            val branchElapsed = timerState.branchElapsedSeconds[branch.id] ?: 0L
+                            PupitreBranchCard(
+                                orderNumber = index + 1,
+                                branch = branch,
+                                isFocused = isFocused,
+                                branchElapsedSeconds = branchElapsed,
+                                textScale = timerState.textScale,
+                                onFocus = { onFocusBranch(branch.id) },
+                                onOpenVerse = { node ->
+                                    if (isDesktopSplit) {
+                                        studyReaderTarget = StudyReaderTarget(
+                                            reference = node.reference,
+                                            noteText = node.text,
+                                            localVerseText = node.verseFullText,
+                                            initialSource = if (node.verseFullText.isNotBlank()) StudySource.LOCAL_TEXT else StudySource.JW_STUDY_BIBLE
+                                        )
+                                    } else {
+                                        versePopupNode = node
+                                    }
+                                },
+                                onOpenStudyBible = { node, source ->
+                                    studyReaderTarget = StudyReaderTarget(
+                                        reference = node.reference,
+                                        noteText = node.text,
+                                        localVerseText = node.verseFullText,
+                                        initialSource = source
+                                    )
+                                },
+                                onOpenIllustration = { node -> illustrationPopupNode = node }
+                            )
+                        }
                     }
+                }
+
+                if (isDesktopSplit) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        outlineList(Modifier.weight(0.56f))
+                        VerticalDivider(color = colors.outline.copy(alpha = 0.5f))
+                        Box(
+                            modifier = Modifier
+                                .weight(0.44f)
+                                .fillMaxHeight()
+                        ) {
+                            val activeReader = studyReaderTarget
+                            if (activeReader != null) {
+                                JwStudyReaderPanel(
+                                    target = activeReader,
+                                    textScale = timerState.textScale,
+                                    onClose = { studyReaderTarget = null },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                PupitreDesktopSideNavigator(
+                                    talk = talk,
+                                    activeBranchId = activeBranch?.id,
+                                    branchElapsedSeconds = timerState.branchElapsedSeconds,
+                                    onFocusBranch = onFocusBranch,
+                                    onOpenStudyBibleHome = {
+                                        studyReaderTarget = StudyReaderTarget(
+                                            reference = "",
+                                            initialSource = StudySource.JW_STUDY_BIBLE
+                                        )
+                                    },
+                                    onOpenWolHome = {
+                                        studyReaderTarget = StudyReaderTarget(
+                                            reference = "",
+                                            initialSource = StudySource.WOL_LIBRARY
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    outlineList(
+                        Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 980.dp)
+                            .align(Alignment.TopCenter)
+                    )
                 }
             }
         }
@@ -205,7 +350,24 @@ fun PupitreScreen(
         VerseReaderModal(
             node = node,
             textScale = timerState.textScale,
+            onOpenStudyBible = { source ->
+                versePopupNode = null
+                studyReaderTarget = StudyReaderTarget(
+                    reference = node.reference,
+                    noteText = node.text,
+                    localVerseText = node.verseFullText,
+                    initialSource = source
+                )
+            },
             onDismiss = { versePopupNode = null }
+        )
+    }
+
+    if (studyReaderTarget != null && !isDesktopSplitMode) {
+        JwStudyReaderDialog(
+            target = studyReaderTarget!!,
+            textScale = timerState.textScale,
+            onDismiss = { studyReaderTarget = null }
         )
     }
 
@@ -223,12 +385,19 @@ private fun PupitreTopHud(
     talk: SpeechTalk,
     activeBranch: SpeechBranch?,
     timerState: PupitreTimerState,
+    isDarkMode: Boolean,
+    onToggleDarkMode: () -> Unit,
     onExitPupitre: () -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onToggleCountdown: () -> Unit,
     onAdjustTextScale: (Float) -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val warnColor = if (isDarkMode) AlertOrange else AlertOrangeLight
+    val dangerColor = if (isDarkMode) AlertSoftRed else AlertSoftRedLight
+    val okColor = if (isDarkMode) EmeraldOk else EmeraldOkLight
+
     val totalTargetSeconds = (talk.totalDurationMinutes * 60L).coerceAtLeast(60L)
     val globalDisplaySeconds = if (timerState.isCountdown) {
         totalTargetSeconds - timerState.globalElapsedSeconds
@@ -238,9 +407,9 @@ private fun PupitreTopHud(
     val globalProgress = timerState.globalElapsedSeconds.toFloat() / totalTargetSeconds.toFloat()
     val globalColor by animateColorAsState(
         targetValue = when {
-            globalProgress > 1f -> AlertSoftRed
-            globalProgress >= 0.8f -> AlertOrange
-            else -> PupitreTextPrimary
+            globalProgress > 1f -> dangerColor
+            globalProgress >= 0.8f -> warnColor
+            else -> colors.onSurface
         },
         label = "globalTimerColor"
     )
@@ -250,16 +419,17 @@ private fun PupitreTopHud(
     val branchRatio = activeBranchElapsed.toFloat() / activeBranchAllocatedSec.toFloat()
     val branchColor by animateColorAsState(
         targetValue = when {
-            branchRatio > 1f -> AlertSoftRed
-            branchRatio >= 0.8f -> AlertOrange
-            else -> EmeraldOk
+            branchRatio > 1f -> dangerColor
+            branchRatio >= 0.8f -> warnColor
+            else -> okColor
         },
         label = "branchTimerColor"
     )
 
     Surface(
-        color = PupitreSurface,
-        border = BorderStroke(1.dp, PupitreOutline),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+        tonalElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -268,7 +438,7 @@ private fun PupitreTopHud(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Row 1: Exit, Talk Title, A- / A+ Text Scale
+            // Row 1: Exit, Talk Title, Theme toggle, A- / A+ Text Scale
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -285,51 +455,67 @@ private fun PupitreTopHud(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.cd_exit_pupitre),
-                            tint = PupitreTextPrimary
+                            tint = colors.onSurface
                         )
                     }
                     Text(
                         text = talk.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = PupitreTextPrimary,
+                        color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Instant A- / A+ Font Scaling
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                IconButton(
+                    onClick = onToggleDarkMode,
+                    modifier = Modifier.testTag("pupitre_theme_toggle")
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = PupitreSurfaceElevated,
-                        border = BorderStroke(1.dp, PupitreOutline)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = stringResource(R.string.cd_toggle_theme),
+                        tint = colors.onSurface
+                    )
+                }
+
+                // Instant A- / A+ Font Scaling
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surfaceVariant,
+                    border = BorderStroke(1.dp, colors.outline)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onAdjustTextScale(-0.1f) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("pupitre_text_smaller"),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = "A-",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = PupitreTextPrimary,
-                                modifier = Modifier
-                                    .clickable { onAdjustTextScale(-0.1f) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                                    .testTag("pupitre_text_smaller")
+                                color = colors.onSurface
                             )
-                            Text(
-                                text = "${(timerState.textScale * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = PupitreTextSecondary
-                            )
+                        }
+                        Text(
+                            text = "${(timerState.textScale * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onAdjustTextScale(0.1f) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("pupitre_text_larger"),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = "A+",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = PupitreTextPrimary,
-                                modifier = Modifier
-                                    .clickable { onAdjustTextScale(0.1f) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                                    .testTag("pupitre_text_larger")
+                                color = colors.onSurface
                             )
                         }
                     }
@@ -345,8 +531,8 @@ private fun PupitreTopHud(
                 // Global Timer Pill (tap to toggle countdown/stopwatch)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = PupitreSurfaceElevated,
-                    border = BorderStroke(1.dp, globalColor.copy(alpha = 0.4f)),
+                    color = colors.surfaceVariant,
+                    border = BorderStroke(1.dp, globalColor.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .clickable(onClick = onToggleCountdown)
                         .testTag("pupitre_global_timer")
@@ -360,7 +546,7 @@ private fun PupitreTopHud(
                             Text(
                                 text = if (timerState.isCountdown) "RESTANT" else "ÉCOULÉ",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = PupitreTextSecondary
+                                color = colors.onSurfaceVariant
                             )
                             Text(
                                 text = formatDurationTimer(globalDisplaySeconds),
@@ -374,7 +560,7 @@ private fun PupitreTopHud(
                         Icon(
                             imageVector = Icons.Rounded.SwapVert,
                             contentDescription = "Basculer compte à rebours ou chrono",
-                            tint = PupitreTextSecondary,
+                            tint = colors.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -384,7 +570,7 @@ private fun PupitreTopHud(
                 activeBranch?.let { branch ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = PupitreSurfaceElevated,
+                        color = colors.surfaceVariant,
                         border = BorderStroke(1.dp, branchColor.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .weight(1f)
@@ -402,7 +588,7 @@ private fun PupitreTopHud(
                                 Text(
                                     text = "PARTIE ACTIVE",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = PupitreTextSecondary
+                                    color = colors.onSurfaceVariant
                                 )
                                 Text(
                                     text = "${formatDurationTimer(activeBranchElapsed)} / ${branch.durationMinutes}m",
@@ -414,7 +600,7 @@ private fun PupitreTopHud(
                             LinearProgressIndicator(
                                 progress = { branchRatio.coerceIn(0f, 1f) },
                                 color = branchColor,
-                                trackColor = PupitreOutline.copy(alpha = 0.5f),
+                                trackColor = colors.outline.copy(alpha = 0.45f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(4.dp)
@@ -426,15 +612,15 @@ private fun PupitreTopHud(
 
                 // Timer Controls: Play/Pause + Reset
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
                         onClick = onToggleTimer,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (timerState.isRunning) AlertOrange else EmeraldOk,
-                            contentColor = PupitreNightBg
+                            containerColor = if (timerState.isRunning) warnColor else okColor,
+                            contentColor = Color.White
                         ),
                         modifier = Modifier.testTag("pupitre_play_pause_button")
                     ) {
@@ -447,17 +633,21 @@ private fun PupitreTopHud(
 
                     IconButton(
                         onClick = onResetTimer,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(PupitreSurfaceElevated, CircleShape)
-                            .testTag("pupitre_reset_timer_button")
+                        modifier = Modifier.testTag("pupitre_reset_timer_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.cd_timer_reset),
-                            tint = PupitreTextPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .background(colors.surfaceVariant, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.cd_timer_reset),
+                                tint = colors.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -470,10 +660,11 @@ private fun PupitreCentralHeader(
     talk: SpeechTalk,
     textScale: Float
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = PupitreSurface,
-        border = BorderStroke(1.dp, PupitreOutline),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -488,14 +679,14 @@ private fun PupitreCentralHeader(
                     Text(
                         text = talk.talkNumber,
                         style = MaterialTheme.typography.labelMedium,
-                        color = AlertOrange
+                        color = colors.secondary
                     )
-                    Text("•", color = PupitreTextSecondary)
+                    Text("•", color = colors.onSurfaceVariant)
                 }
                 Text(
                     text = "${talk.totalDurationMinutes} minutes",
                     style = MaterialTheme.typography.labelMedium,
-                    color = PupitreTextSecondary
+                    color = colors.onSurfaceVariant
                 )
             }
             Text(
@@ -504,7 +695,7 @@ private fun PupitreCentralHeader(
                     fontSize = (21 * textScale).sp,
                     lineHeight = (27 * textScale).sp
                 ),
-                color = PupitreTextPrimary
+                color = colors.onSurface
             )
             if (talk.objective.isNotBlank()) {
                 Text(
@@ -513,7 +704,7 @@ private fun PupitreCentralHeader(
                         fontSize = (14 * textScale).sp,
                         lineHeight = (20 * textScale).sp
                     ),
-                    color = PupitreTextSecondary
+                    color = colors.onSurfaceVariant
                 )
             }
         }
@@ -529,21 +720,29 @@ private fun PupitreBranchCard(
     textScale: Float,
     onFocus: () -> Unit,
     onOpenVerse: (SubNode) -> Unit,
+    onOpenStudyBible: (SubNode, StudySource) -> Unit,
     onOpenIllustration: (SubNode) -> Unit
 ) {
     val context = LocalContext.current
-    val branchColor = branchColorForIndex(branch.colorIndex)
+    val isDark = LocalIsDarkTheme.current
+    val colors = MaterialTheme.colorScheme
+    val branchColor = branchColorForIndex(branch.colorIndex, isDark)
+    val verseAccent = if (isDark) NodeVerseReadColor else NodeVerseReadColorLight
+    val okAccent = if (isDark) EmeraldOk else EmeraldOkLight
+    val warnAccent = if (isDark) AlertOrange else AlertOrangeLight
+    val dangerAccent = if (isDark) AlertSoftRed else AlertSoftRedLight
+
     val allocatedSeconds = (branch.durationMinutes * 60L).coerceAtLeast(60L)
     val ratio = branchElapsedSeconds.toFloat() / allocatedSeconds.toFloat()
 
     val statusColor = when {
-        ratio > 1f -> AlertSoftRed
-        ratio >= 0.8f -> AlertOrange
+        ratio > 1f -> dangerAccent
+        ratio >= 0.8f -> warnAccent
         else -> branchColor
     }
 
     val cardAlpha by animateFloatAsState(
-        targetValue = if (isFocused) 1f else 0.56f,
+        targetValue = if (isFocused) 1f else 0.62f,
         label = "branchFocusAlpha"
     )
 
@@ -554,11 +753,12 @@ private fun PupitreBranchCard(
             .clickable(onClick = onFocus)
             .testTag("pupitre_branch_${branch.id}"),
         shape = RoundedCornerShape(20.dp),
-        color = if (isFocused) PupitreSurfaceElevated else PupitreSurface,
+        color = if (isFocused) colors.surface else colors.surfaceVariant.copy(alpha = 0.65f),
         border = BorderStroke(
             width = if (isFocused) 2.dp else 1.dp,
-            color = if (isFocused) statusColor else PupitreOutline
-        )
+            color = if (isFocused) statusColor else colors.outline
+        ),
+        shadowElevation = if (isFocused) 3.dp else 0.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -583,7 +783,7 @@ private fun PupitreBranchCard(
                         Text(
                             text = "$orderNumber",
                             style = MaterialTheme.typography.labelLarge,
-                            color = PupitreNightBg,
+                            color = if (isDark) colors.background else Color.White,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -593,7 +793,7 @@ private fun PupitreBranchCard(
                             fontSize = (18 * textScale).sp,
                             lineHeight = (24 * textScale).sp
                         ),
-                        color = PupitreTextPrimary,
+                        color = colors.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -602,8 +802,8 @@ private fun PupitreBranchCard(
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = statusColor.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.5f))
+                    color = statusColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                 ) {
                     Text(
                         text = "${formatDurationTimer(branchElapsedSeconds)} / ${branch.durationMinutes} min",
@@ -619,7 +819,7 @@ private fun PupitreBranchCard(
                 LinearProgressIndicator(
                     progress = { ratio.coerceIn(0f, 1f) },
                     color = statusColor,
-                    trackColor = PupitreOutline.copy(alpha = 0.45f),
+                    trackColor = colors.outline.copy(alpha = 0.45f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
@@ -635,13 +835,13 @@ private fun PupitreBranchCard(
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = PupitreNightBg.copy(alpha = 0.72f),
+                        color = colors.background.copy(alpha = 0.85f),
                         border = BorderStroke(
                             1.dp,
                             if (node.type == SubNodeType.VERSE_READ) {
-                                Color(0xFF38BDF8).copy(alpha = 0.45f)
+                                verseAccent.copy(alpha = 0.5f)
                             } else {
-                                PupitreOutline.copy(alpha = 0.55f)
+                                colors.outline.copy(alpha = 0.7f)
                             }
                         ),
                         modifier = Modifier
@@ -677,8 +877,10 @@ private fun PupitreBranchCard(
                                     if (hasImage) {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = EmeraldOk.copy(alpha = 0.16f),
-                                            modifier = Modifier.clickable { onOpenIllustration(node) }
+                                            color = okAccent.copy(alpha = 0.14f),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clickable { onOpenIllustration(node) }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -688,13 +890,13 @@ private fun PupitreBranchCard(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Image,
                                                     contentDescription = "Voir l'illustration",
-                                                    tint = EmeraldOk,
+                                                    tint = okAccent,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
                                                     text = "Image",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = EmeraldOk
+                                                    color = okAccent
                                                 )
                                             }
                                         }
@@ -703,8 +905,10 @@ private fun PupitreBranchCard(
                                     if (hasVerseText) {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = Color(0xFF38BDF8).copy(alpha = 0.16f),
-                                            modifier = Modifier.clickable { onOpenVerse(node) }
+                                            color = verseAccent.copy(alpha = 0.14f),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clickable { onOpenVerse(node) }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -713,24 +917,28 @@ private fun PupitreBranchCard(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Visibility,
-                                                    contentDescription = "Lire le verset en grand",
-                                                    tint = Color(0xFF38BDF8),
+                                                    contentDescription = "Lire le verset dans l'application",
+                                                    tint = verseAccent,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
-                                                    text = "Afficher",
+                                                    text = "Lire",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = Color(0xFF38BDF8)
+                                                    color = verseAccent
                                                 )
                                             }
                                         }
-                                    } else if (isVerseNode && node.reference.isNotBlank()) {
+                                    }
+
+                                    if (isVerseNode && node.reference.isNotBlank()) {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = PupitreSurfaceElevated,
-                                            modifier = Modifier.clickable {
-                                                JwOrgVerseHelper.openOnJwOrg(context, node.reference)
-                                            }
+                                            color = colors.surfaceVariant,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clickable {
+                                                    onOpenStudyBible(node, StudySource.JW_STUDY_BIBLE)
+                                                }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -738,15 +946,15 @@ private fun PupitreBranchCard(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                                    contentDescription = "Ouvrir sur jw.org",
-                                                    tint = PupitreTextSecondary,
+                                                    imageVector = Icons.Rounded.AutoStories,
+                                                    contentDescription = "Ouvrir dans la Bible d'étude",
+                                                    tint = colors.primary,
                                                     modifier = Modifier.size(13.dp)
                                                 )
                                                 Text(
-                                                    text = "jw.org",
+                                                    text = "Bible d'étude",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = PupitreTextSecondary
+                                                    color = colors.primary
                                                 )
                                             }
                                         }
@@ -775,7 +983,7 @@ private fun PupitreBranchCard(
                                         fontSize = (16 * textScale).sp,
                                         lineHeight = (23 * textScale).sp
                                     ),
-                                    color = PupitreTextPrimary
+                                    color = colors.onSurface
                                 )
                             }
                         }
@@ -790,9 +998,13 @@ private fun PupitreBranchCard(
 private fun VerseReaderModal(
     node: SubNode,
     textScale: Float,
+    onOpenStudyBible: (StudySource) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
+    val colors = MaterialTheme.colorScheme
+    val verseAccent = if (isDark) NodeVerseReadColor else NodeVerseReadColorLight
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -803,8 +1015,8 @@ private fun VerseReaderModal(
                 .widthIn(max = 720.dp)
                 .testTag("verse_reader_modal"),
             shape = RoundedCornerShape(26.dp),
-            color = PupitreSurfaceElevated,
-            border = BorderStroke(1.5.dp, Color(0xFF38BDF8))
+            color = colors.surface,
+            border = BorderStroke(1.5.dp, verseAccent)
         ) {
             Column(
                 modifier = Modifier
@@ -824,20 +1036,20 @@ private fun VerseReaderModal(
                         Icon(
                             imageVector = Icons.Rounded.AutoStories,
                             contentDescription = null,
-                            tint = Color(0xFF38BDF8),
+                            tint = verseAccent,
                             modifier = Modifier.size(28.dp)
                         )
                         Column {
                             Text(
                                 text = node.reference.ifBlank { "Verset à lire" },
                                 style = MaterialTheme.typography.headlineSmall,
-                                color = Color(0xFF38BDF8),
+                                color = verseAccent,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Traduction du monde nouveau • jw.org",
+                                text = JwOrgVerseHelper.JW_STUDY_BIBLE_EDITION_LABEL,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = PupitreTextSecondary
+                                color = colors.onSurfaceVariant
                             )
                         }
                     }
@@ -849,15 +1061,15 @@ private fun VerseReaderModal(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.cd_close_dialog),
-                            tint = PupitreTextPrimary
+                            tint = colors.onSurface
                         )
                     }
                 }
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = PupitreNightBg,
-                    border = BorderStroke(1.dp, PupitreOutline),
+                    color = colors.background,
+                    border = BorderStroke(1.dp, colors.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -867,7 +1079,7 @@ private fun VerseReaderModal(
                             lineHeight = (33 * textScale).sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        color = PupitreTextPrimary,
+                        color = colors.onBackground,
                         modifier = Modifier.padding(20.dp)
                     )
                 }
@@ -878,19 +1090,33 @@ private fun VerseReaderModal(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = (15 * textScale).sp
                         ),
-                        color = PupitreTextSecondary
+                        color = colors.onSurfaceVariant
                     )
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
-                        onClick = { JwOrgVerseHelper.openOnJwOrg(context, node.reference) },
-                        border = BorderStroke(1.dp, PupitreOutline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PupitreTextSecondary)
+                        onClick = { onOpenStudyBible(StudySource.JW_STUDY_BIBLE) },
+                        border = BorderStroke(1.dp, colors.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoStories,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Édition d'étude")
+                    }
+
+                    OutlinedButton(
+                        onClick = { onOpenStudyBible(StudySource.WOL_LIBRARY) },
+                        border = BorderStroke(1.dp, colors.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurfaceVariant)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -898,17 +1124,147 @@ private fun VerseReaderModal(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Voir sur jw.org")
+                        Text("wol.jw.org")
                     }
+
+                    Spacer(modifier = Modifier.weight(1f))
 
                     OutlinedButton(
                         onClick = onDismiss,
-                        border = BorderStroke(1.dp, Color(0xFF38BDF8)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PupitreTextPrimary)
+                        border = BorderStroke(1.dp, verseAccent),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)
                     ) {
-                        Text("Fermer la lecture")
+                        Text("Fermer")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PupitreDesktopSideNavigator(
+    talk: SpeechTalk,
+    activeBranchId: String?,
+    branchElapsedSeconds: Map<String, Long>,
+    onFocusBranch: (String) -> Unit,
+    onOpenStudyBibleHome: () -> Unit,
+    onOpenWolHome: () -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    val colors = MaterialTheme.colorScheme
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = "Plan de l'orateur",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = colors.onBackground
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            talk.branches.forEachIndexed { idx, branch ->
+                val isSelected = branch.id == activeBranchId
+                val elapsed = branchElapsedSeconds[branch.id] ?: 0L
+                val branchAccent = branchColorForIndex(branch.colorIndex, isDark)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) branchAccent.copy(alpha = 0.14f) else colors.surface,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) branchAccent else colors.outline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onFocusBranch(branch.id) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${idx + 1}. ${branch.title}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${formatDurationTimer(elapsed)} / ${branch.durationMinutes}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = branchAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Bible d'étude & Références",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = JwOrgVerseHelper.JW_STUDY_BIBLE_EDITION_LABEL,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onOpenStudyBibleHome,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("jw.org/fr", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenWolHome,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("wol.jw.org", maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = colors.surfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Raccourcis clavier PC",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurface
+                )
+                Text("Espace : Démarrer / Pause chrono", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text("R : Réinitialiser le chronomètre", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text("↑ / ↓ : Changer de partie active", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text("+ / - : Taille du texte • Échap : Fermer", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }
     }
@@ -920,6 +1276,10 @@ private fun IllustrationViewerModal(
     textScale: Float,
     onDismiss: () -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val colors = MaterialTheme.colorScheme
+    val okAccent = if (isDark) EmeraldOk else EmeraldOkLight
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -930,8 +1290,8 @@ private fun IllustrationViewerModal(
                 .widthIn(max = 820.dp)
                 .testTag("illustration_viewer_modal"),
             shape = RoundedCornerShape(24.dp),
-            color = PupitreSurfaceElevated,
-            border = BorderStroke(1.5.dp, EmeraldOk)
+            color = colors.surface,
+            border = BorderStroke(1.5.dp, okAccent)
         ) {
             Column(
                 modifier = Modifier
@@ -951,13 +1311,13 @@ private fun IllustrationViewerModal(
                         Icon(
                             imageVector = Icons.Rounded.Image,
                             contentDescription = null,
-                            tint = EmeraldOk,
+                            tint = okAccent,
                             modifier = Modifier.size(26.dp)
                         )
                         Text(
                             text = node.reference.ifBlank { "Illustration" },
                             style = MaterialTheme.typography.headlineSmall,
-                            color = EmeraldOk,
+                            color = okAccent,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -968,7 +1328,7 @@ private fun IllustrationViewerModal(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.cd_close_dialog),
-                            tint = PupitreTextPrimary
+                            tint = colors.onSurface
                         )
                     }
                 }
@@ -981,7 +1341,7 @@ private fun IllustrationViewerModal(
                         .fillMaxWidth()
                         .height(340.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(PupitreNightBg)
+                        .background(colors.background)
                 )
 
                 if (node.text.isNotBlank()) {
@@ -991,7 +1351,7 @@ private fun IllustrationViewerModal(
                             fontSize = (16 * textScale).sp,
                             lineHeight = (24 * textScale).sp
                         ),
-                        color = PupitreTextPrimary
+                        color = colors.onSurface
                     )
                 }
 
@@ -1001,8 +1361,8 @@ private fun IllustrationViewerModal(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        border = BorderStroke(1.dp, EmeraldOk),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PupitreTextPrimary)
+                        border = BorderStroke(1.dp, okAccent),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)
                     ) {
                         Text("Fermer")
                     }

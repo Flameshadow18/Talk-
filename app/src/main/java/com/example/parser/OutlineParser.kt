@@ -180,13 +180,24 @@ object OutlineParser {
                     )
                 }
 
-                verseRefPatternRegex.matches(inner) || inner.contains(':') -> {
+                com.example.data.JwOrgVerseHelper.isBibleReference(inner) ||
+                    verseRefPatternRegex.matches(inner) ||
+                    inner.contains(':') -> {
                     SubNode(
                         id = UUID.randomUUID().toString(),
                         type = SubNodeType.VERSE_REF,
                         text = mainText.ifEmpty { inner },
                         reference = inner,
                         verseFullText = com.example.data.JwOrgVerseHelper.findLocalNwtVerse(inner).orEmpty()
+                    )
+                }
+
+                inner.matches(Regex("""^(?:w\d{2}|g\d{2}|mwb\d{2}|lff|it-\d|cl|cf|jy|rr|ijw[a-z]+|bt|kr|yp\d|bhs|bh|fy|hf|la|lc|lf|g\d{4}|w\d{4}).*""", RegexOption.IGNORE_CASE)) -> {
+                    SubNode(
+                        id = UUID.randomUUID().toString(),
+                        type = SubNodeType.VERSE_REF,
+                        text = mainText.ifEmpty { inner },
+                        reference = inner
                     )
                 }
 

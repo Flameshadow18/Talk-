@@ -1,7 +1,6 @@
 package com.example.export
 
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -39,7 +38,7 @@ object PdfExporter {
 
     fun printSpeechPdf(context: Context, talk: SpeechTalk) {
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-        val jobName = "OrateurMind - ${talk.title}"
+        val jobName = "Fil d'Orateur - ${talk.title}"
 
         val adapter = object : PrintDocumentAdapter() {
             override fun onLayout(
@@ -93,37 +92,37 @@ object PdfExporter {
         val contentWidth = (PAGE_WIDTH - MARGIN * 2).toInt()
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
+            color = Color.parseColor("#1C1917")
             textSize = 20f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#475569")
+            color = Color.parseColor("#57534E")
             textSize = 11.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
         }
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#4338CA")
+            color = Color.parseColor("#0F5F6D")
             textSize = 11f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val branchPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
+            color = Color.parseColor("#1C1917")
             textSize = 13.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val nodePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#1E293B")
+            color = Color.parseColor("#292524")
             textSize = 11f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val verseQuotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
+            color = Color.parseColor("#44403C")
             textSize = 10f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
         }
         val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#CBD5E1")
+            color = Color.parseColor("#DCD5C9")
             strokeWidth = 1f
         }
 
@@ -140,13 +139,13 @@ object PdfExporter {
         }
 
         fun drawWrappedText(
-            c: Canvas,
             text: String,
             paint: TextPaint,
             x: Float,
             width: Int
         ): Float {
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(10))
+            val safeText = text.ifEmpty { " " }
+            val layout = StaticLayout.Builder.obtain(safeText, 0, safeText.length, paint, width.coerceAtLeast(10))
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setLineSpacing(2f, 1.15f)
                 .build()
@@ -164,13 +163,13 @@ object PdfExporter {
                 append("  •  ")
             }
             append("Durée totale : ${talk.totalDurationMinutes} min")
-            append("  •  OrateurMind")
+            append("  •  Fil d'Orateur")
         }
-        cursorY += drawWrappedText(canvas, headerMeta, metaPaint, MARGIN, contentWidth) + 6f
-        cursorY += drawWrappedText(canvas, talk.title, titlePaint, MARGIN, contentWidth) + 6f
+        cursorY += drawWrappedText(headerMeta, metaPaint, MARGIN, contentWidth) + 6f
+        cursorY += drawWrappedText(talk.title, titlePaint, MARGIN, contentWidth) + 6f
 
         if (talk.objective.isNotBlank()) {
-            cursorY += drawWrappedText(canvas, talk.objective, subtitlePaint, MARGIN, contentWidth) + 8f
+            cursorY += drawWrappedText(talk.objective, subtitlePaint, MARGIN, contentWidth) + 8f
         }
 
         canvas.drawLine(MARGIN, cursorY, PAGE_WIDTH - MARGIN, cursorY, dividerPaint)
@@ -179,7 +178,7 @@ object PdfExporter {
         talk.branches.forEachIndexed { index, branch ->
             ensureSpace(40f)
             val branchHeader = "${index + 1}. ${branch.title}  (${branch.durationMinutes} min)"
-            cursorY += drawWrappedText(canvas, branchHeader, branchPaint, MARGIN, contentWidth) + 6f
+            cursorY += drawWrappedText(branchHeader, branchPaint, MARGIN, contentWidth) + 6f
 
             branch.subNodes.forEach { node ->
                 val badge = when (node.type) {
@@ -198,11 +197,10 @@ object PdfExporter {
                         append(" [Image jointe]")
                     }
                 }.trim()
-                cursorY += drawWrappedText(canvas, lineText, nodePaint, MARGIN + 14f, contentWidth - 14) + 4f
+                cursorY += drawWrappedText(lineText, nodePaint, MARGIN + 14f, contentWidth - 14) + 4f
 
                 if (node.verseFullText.isNotBlank()) {
                     cursorY += drawWrappedText(
-                        canvas,
                         "« ${node.verseFullText} » (Traduction du monde nouveau — jw.org)",
                         verseQuotePaint,
                         MARGIN + 26f,

@@ -1,10 +1,11 @@
 <resources>
-    <string name="app_name">OrateurMind</string>
+    <string name="app_name">Fil d\'Orateur</string>
     <string name="tab_library">Bibliothèque</string>
     <string name="tab_mindmap">Carte Mentale</string>
     <string name="tab_pupitre">Mode Pupitre</string>
-    <string name="action_new_talk">Nouveau discours</string>
+    <string name="action_new_talk">Créer de A à Z</string>
     <string name="action_import_outline">Importer un plan</string>
+    <string name="action_import_outline_file">Importer un fichier (.txt / .md)</string>
     <string name="action_export_json">Exporter JSON</string>
     <string name="action_import_json">Importer JSON</string>
     <string name="action_export_pdf">Exporter PDF</string>
@@ -28,5 +29,14 @@
     <string name="cd_text_larger">Agrandir la taille du texte</string>
     <string name="cd_exit_pupitre">Quitter le mode pupitre</string>
     <string name="cd_close_dialog">Fermer</string>
-    <string name="cd_library_banner">Illustration OrateurMind</string>
+    <string name="cd_library_banner">Illustration Fil d\'Orateur</string>
+    <string name="cd_toggle_theme">Basculer entre thème clair et sombre</string>
+    <string name="ai_illustration_title">Illustration par IA</string>
+    <string name="ai_illustration_button">Générer par IA (aperçu)</string>
+    <string name="ai_illustration_prompt_label">Décrivez l\'illustration souhaitée</string>
+    <string name="ai_illustration_style_label">Style visuel</string>
+    <string name="ai_illustration_generate">Générer avec l\'IA</string>
+    <string name="ai_illustration_generate_sample">Générer un aperçu exemple</string>
+    <string name="ai_illustration_apply">Utiliser cette illustration</string>
+    <string name="ai_firebase_required_notice">La génération d\'images par IA (Gemini) nécessite Firebase AI Logic. Comme Firebase n\'est pas activé, l\'application crée des aperçus exemples clairement identifiés.</string>
 </resources>

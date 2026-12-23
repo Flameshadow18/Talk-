@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ImageStorageHelper
@@ -44,6 +45,13 @@ class OrateurViewModel(application: Application) : AndroidViewModel(application)
         val db = SpeechDatabase.getInstance(application)
         SpeechRepository(db.speechDao())
     }
+
+    private val prefs by lazy {
+        application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    private val _isDarkMode = MutableStateFlow(prefs.getBoolean(KEY_DARK_MODE, false))
+    val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
 
     private val _currentTab = MutableStateFlow(AppTab.LIBRARY)
     val currentTab: StateFlow<AppTab> = _currentTab.asStateFlow()
@@ -99,6 +107,12 @@ class OrateurViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun toggleDarkMode() {
+        val next = !_isDarkMode.value
+        _isDarkMode.value = next
+        prefs.edit().putBoolean(KEY_DARK_MODE, next).apply()
+    }
+
     fun selectTab(tab: AppTab) {
         _currentTab.value = tab
     }
@@ -137,10 +151,11 @@ class OrateurViewModel(application: Application) : AndroidViewModel(application)
         talkNumber: String = "",
         title: String = "Nouveau discours",
         objective: String = "",
-        durationMinutes: Int = 30
+        durationMinutes: Int = 30,
+        initialBranches: List<SpeechBranch>? = null
     ) {
         val target = durationMinutes.coerceIn(1, 240)
-        val baseBranches = when {
+        val baseBranches = initialBranches ?: when {
             target <= 1 -> listOf(
                 SpeechBranch(
                     id = UUID.randomUUID().toString(),
@@ -205,12 +220,17 @@ class OrateurViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch {
+            val finalTarget = if (initialBranches != null && initialBranches.isNotEmpty()) {
+                initialBranches.sumOf { it.durationMinutes }
+            } else {
+                target
+            }
             val newTalk = SpeechTalk(
                 id = UUID.randomUUID().toString(),
                 talkNumber = talkNumber.trim(),
                 title = title.trim().ifBlank { "Nouveau discours" },
                 objective = objective.trim(),
-                targetDurationMinutes = target,
+                targetDurationMinutes = finalTarget,
                 branches = baseBranches
             )
             repository.saveTalk(newTalk)
@@ -572,5 +592,10 @@ class OrateurViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         super.onCleared()
         timerJob?.cancel()
+    }
+
+    companion object {
+        const val PREFS_NAME = "fil_dorateur_prefs"
+        const val KEY_DARK_MODE = "dark_mode"
     }
 }

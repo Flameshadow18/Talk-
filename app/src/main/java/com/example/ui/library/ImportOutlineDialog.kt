@@ -1,12 +1,18 @@
 package com.example.ui.library
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +65,35 @@ Objectif : Montrer comment l'amour sincère renforce nos relations et notre sér
 - La gratitude nourrit l'affection [lire 1 Corinthiens 16:14]
 """
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImportOutlineDialog(
     onDismiss: () -> Unit,
     onImport: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var rawText by remember { mutableStateOf("") }
+    var fileReadError by remember { mutableStateOf<String?>(null) }
+
+    val openTextFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                    it.readText()
+                }
+                if (!content.isNullOrBlank()) {
+                    rawText = content
+                    fileReadError = null
+                } else {
+                    fileReadError = "Le fichier sélectionné est vide."
+                }
+            } catch (e: Exception) {
+                fileReadError = "Impossible de lire ce fichier texte."
+            }
+        }
+    }
 
     val previewTalk by remember(rawText) {
         derivedStateOf {
@@ -120,25 +151,51 @@ fun ImportOutlineDialog(
                 }
 
                 Text(
-                    text = "Collez votre plan brut : les titres « No X », durées « (4 min) », références « (Jean 17:3) », versets « [lire ...] » et médias « [Image 1] » sont détectés automatiquement.",
+                    text = "Collez un plan existant ou ouvrez un fichier .txt / .md : les titres « No X », durées « (4 min) », références « (Jean 17:3) », versets « [lire ...] » et médias « [Image 1] » sont détectés automatiquement.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { rawText = SAMPLE_OUTLINE_TEMPLATE },
+                        onClick = {
+                            openTextFileLauncher.launch(arrayOf("text/*", "application/octet-stream"))
+                        },
+                        modifier = Modifier.testTag("import_outline_file_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_import_outline_file))
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            rawText = SAMPLE_OUTLINE_TEMPLATE
+                            fileReadError = null
+                        },
                         modifier = Modifier.testTag("fill_sample_outline_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentPaste,
                             contentDescription = null
                         )
-                        Spacer(modifier = Modifier.padding(horizontal = 4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text("Charger un exemple")
                     }
+                }
+
+                fileReadError?.let { errorMsg ->
+                    Text(
+                        text = errorMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
 
                 OutlinedTextField(

@@ -58,6 +58,20 @@ object ImageStorageHelper {
             }
         }
 
+    suspend fun saveIllustrationBitmap(context: Context, bitmap: Bitmap): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val dir = File(context.filesDir, ILLUSTRATIONS_DIR).apply { mkdirs() }
+                val destFile = File(dir, "ai_${UUID.randomUUID()}.png")
+                FileOutputStream(destFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 92, out)
+                }
+                destFile.absolutePath
+            } catch (_: Exception) {
+                null
+            }
+        }
+
     fun deleteIllustrationIfOwned(context: Context, imagePath: String) {
         if (imagePath.isBlank()) return
         runCatching {

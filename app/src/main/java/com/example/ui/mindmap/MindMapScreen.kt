@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,9 +30,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
@@ -47,7 +51,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -58,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -65,6 +74,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -80,8 +95,13 @@ import com.example.model.SpeechBranch
 import com.example.model.SpeechTalk
 import com.example.model.SubNode
 import com.example.model.SubNodeType
+import com.example.ui.components.JwStudyReaderDialog
+import com.example.ui.components.JwStudyReaderPanel
+import com.example.ui.components.StudyReaderTarget
+import com.example.ui.components.StudySource
 import com.example.ui.components.SubNodeTypeChip
 import com.example.ui.components.branchColorForIndex
+import com.example.ui.theme.LocalIsDarkTheme
 import java.io.File
 
 private data class AnchorPair(
@@ -92,6 +112,8 @@ private data class AnchorPair(
 @Composable
 fun MindMapScreen(
     talk: SpeechTalk?,
+    isDarkMode: Boolean,
+    onToggleDarkMode: () -> Unit,
     onOpenPupitre: (SpeechTalk) -> Unit,
     onUpdateTalkMeta: (talkNumber: String, title: String, objective: String, targetDurationMinutes: Int, rescaleBranches: Boolean) -> Unit,
     onAddBranch: (title: String, durationMinutes: Int, colorIndex: Int) -> Unit,
@@ -121,6 +143,12 @@ fun MindMapScreen(
     var showAddBranchDialog by remember { mutableStateOf(false) }
     var addingSubNodeForBranchId by remember { mutableStateOf<String?>(null) }
     var editingSubNodeTarget by remember { mutableStateOf<Pair<String, SubNode>?>(null) }
+    var studyReaderTarget by remember { mutableStateOf<StudyReaderTarget?>(null) }
+
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(talk.id) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -129,58 +157,119 @@ fun MindMapScreen(
             .clipToBounds()
     ) {
         val isWide = maxWidth >= 700.dp
+        val isDesktopSplit = maxWidth >= 960.dp
         val initialZoom = if (isWide) 0.92f else 0.72f
         var zoom by remember(talk.id) { mutableFloatStateOf(initialZoom) }
         var panOffset by remember(talk.id) { mutableStateOf(Offset.Zero) }
 
         val gridDotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
 
-        // Subtle tactile dot-grid background
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val step = 32.dp.toPx()
-            val offsetX = (panOffset.x % step)
-            val offsetY = (panOffset.y % step)
-            var x = offsetX
-            while (x < size.width) {
-                var y = offsetY
-                while (y < size.height) {
-                    drawCircle(
-                        color = gridDotColor,
-                        radius = 1.5.dp.toPx(),
-                        center = Offset(x, y)
-                    )
-                    y += step
-                }
-                x += step
-            }
-        }
-
-        // Pan & Pinch-to-zoom canvas container
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(talk.id) {
-                    detectTransformGestures { _, pan, gestureZoom, _ ->
-                        zoom = (zoom * gestureZoom).coerceIn(0.42f, 1.8f)
-                        panOffset += pan
+                .focusRequester(focusRequester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.Equals, Key.NumPadAdd -> {
+                            zoom = (zoom + 0.14f).coerceAtMost(1.8f)
+                            true
+                        }
+                        Key.Minus, Key.NumPadSubtract -> {
+                            zoom = (zoom - 0.14f).coerceAtLeast(0.42f)
+                            true
+                        }
+                        Key.Zero, Key.NumPad0 -> {
+                            zoom = initialZoom
+                            panOffset = Offset.Zero
+                            true
+                        }
+                        Key.Escape -> {
+                            if (studyReaderTarget != null) {
+                                studyReaderTarget = null
+                                true
+                            } else false
+                        }
+                        else -> false
                     }
-                },
-            contentAlignment = Alignment.Center
+                }
         ) {
-            MindMapGraphContent(
-                talk = talk,
-                zoom = zoom,
-                panOffset = panOffset,
-                onEditCentral = { showEditCentralDialog = true },
-                onEditBranch = { editingBranch = it },
-                onAdjustBranchDuration = onAdjustBranchDuration,
-                onToggleCollapse = onToggleBranchCollapse,
-                onMoveBranch = onMoveBranch,
-                onAddSubNode = { addingSubNodeForBranchId = it },
-                onEditSubNode = { branchId, node -> editingSubNodeTarget = branchId to node },
-                onMoveSubNode = onMoveSubNode
-            )
-        }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clipToBounds()
+            ) {
+                // Subtle tactile dot-grid background
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val step = 32.dp.toPx()
+                    val offsetX = (panOffset.x % step)
+                    val offsetY = (panOffset.y % step)
+                    var x = offsetX
+                    while (x < size.width) {
+                        var y = offsetY
+                        while (y < size.height) {
+                            drawCircle(
+                                color = gridDotColor,
+                                radius = 1.5.dp.toPx(),
+                                center = Offset(x, y)
+                            )
+                            y += step
+                        }
+                        x += step
+                    }
+                }
+
+                // Pan, Pinch-to-zoom & PC mouse scroll-wheel zoom canvas container
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(talk.id) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Scroll) {
+                                        val scrollY = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                        if (scrollY != 0f) {
+                                            val factor = if (scrollY < 0f) 1.1f else 0.91f
+                                            zoom = (zoom * factor).coerceIn(0.42f, 1.8f)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .pointerInput(talk.id) {
+                            detectTransformGestures { _, pan, gestureZoom, _ ->
+                                zoom = (zoom * gestureZoom).coerceIn(0.42f, 1.8f)
+                                panOffset += pan
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    MindMapGraphContent(
+                        talk = talk,
+                        zoom = zoom,
+                        panOffset = panOffset,
+                        onEditCentral = { showEditCentralDialog = true },
+                        onEditBranch = { editingBranch = it },
+                        onAdjustBranchDuration = onAdjustBranchDuration,
+                        onToggleCollapse = onToggleBranchCollapse,
+                        onMoveBranch = onMoveBranch,
+                        onAddSubNode = { addingSubNodeForBranchId = it },
+                        onEditSubNode = { branchId, node -> editingSubNodeTarget = branchId to node },
+                        onOpenReference = { node ->
+                            studyReaderTarget = StudyReaderTarget(
+                                reference = node.reference,
+                                noteText = node.text,
+                                localVerseText = node.verseFullText,
+                                initialSource = StudySource.JW_STUDY_BIBLE
+                            )
+                        },
+                        onMoveSubNode = onMoveSubNode
+                    )
+                }
 
         val durationSummary = if (
             talk.targetDurationMinutes > 0 &&
@@ -226,7 +315,19 @@ fun MindMapScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+
+                IconButton(
+                    onClick = onToggleDarkMode,
+                    modifier = Modifier.testTag("mindmap_theme_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = stringResource(R.string.cd_toggle_theme)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
 
                 Button(
                     onClick = { onOpenPupitre(talk) },
@@ -308,13 +409,33 @@ fun MindMapScreen(
                 )
             }
         }
+            }
+
+            if (isDesktopSplit && studyReaderTarget != null) {
+                VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                JwStudyReaderPanel(
+                    target = studyReaderTarget!!,
+                    onClose = { studyReaderTarget = null },
+                    modifier = Modifier
+                        .width(460.dp)
+                        .fillMaxHeight()
+                )
+            }
+        }
+
+        if (!isDesktopSplit && studyReaderTarget != null) {
+            JwStudyReaderDialog(
+                target = studyReaderTarget!!,
+                onDismiss = { studyReaderTarget = null }
+            )
+        }
     }
 
     if (showEditCentralDialog) {
         CreateOrEditTalkDialog(
             initialTalk = talk,
             onDismiss = { showEditCentralDialog = false },
-            onSave = { number, title, objective, durationMinutes, rescaleBranches ->
+            onSave = { number, title, objective, durationMinutes, rescaleBranches, _ ->
                 onUpdateTalkMeta(number, title, objective, durationMinutes, rescaleBranches)
                 showEditCentralDialog = false
             }
@@ -388,6 +509,7 @@ private fun MindMapGraphContent(
     onMoveBranch: (String, Int) -> Unit,
     onAddSubNode: (String) -> Unit,
     onEditSubNode: (String, SubNode) -> Unit,
+    onOpenReference: (SubNode) -> Unit,
     onMoveSubNode: (String, String, Int) -> Unit
 ) {
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -415,12 +537,13 @@ private fun MindMapGraphContent(
             .onGloballyPositioned { rootCoords = it }
     ) {
         // Bezier Curve Connector Layer
+        val isDark = LocalIsDarkTheme.current
         Canvas(modifier = Modifier.matchParentSize()) {
             val center = centralAnchors ?: return@Canvas
 
             rightBranches.forEach { (_, branch) ->
                 val bAnchor = branchAnchors[branch.id] ?: return@forEach
-                val color = branchColorForIndex(branch.colorIndex)
+                val color = branchColorForIndex(branch.colorIndex, isDark)
                 drawBezierLink(
                     start = center.right,
                     end = bAnchor.left,
@@ -442,7 +565,7 @@ private fun MindMapGraphContent(
 
             leftBranches.forEach { (_, branch) ->
                 val bAnchor = branchAnchors[branch.id] ?: return@forEach
-                val color = branchColorForIndex(branch.colorIndex)
+                val color = branchColorForIndex(branch.colorIndex, isDark)
                 drawBezierLink(
                     start = center.left,
                     end = bAnchor.right,
@@ -489,6 +612,7 @@ private fun MindMapGraphContent(
                             onMoveBranch = { delta -> onMoveBranch(branch.id, delta) },
                             onAddSubNode = { onAddSubNode(branch.id) },
                             onEditSubNode = { node -> onEditSubNode(branch.id, node) },
+                            onOpenReference = onOpenReference,
                             onMoveSubNode = { nodeId, delta -> onMoveSubNode(branch.id, nodeId, delta) }
                         )
                     }
@@ -533,6 +657,7 @@ private fun MindMapGraphContent(
                             onMoveBranch = { delta -> onMoveBranch(branch.id, delta) },
                             onAddSubNode = { onAddSubNode(branch.id) },
                             onEditSubNode = { node -> onEditSubNode(branch.id, node) },
+                            onOpenReference = onOpenReference,
                             onMoveSubNode = { nodeId, delta -> onMoveSubNode(branch.id, nodeId, delta) }
                         )
                     }
@@ -570,25 +695,33 @@ private fun CentralThemeCard(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val gradientColors = if (isDark) {
+        listOf(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.tertiaryContainer
+        )
+    } else {
+        listOf(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.tertiary
+        )
+    }
+    val textColor = if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
+    val badgeBg = textColor.copy(alpha = 0.16f)
+
     Surface(
         modifier = modifier
             .width(268.dp)
             .testTag("central_theme_node"),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primary,
+        color = gradientColors.first(),
         shadowElevation = 10.dp,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f))
+        border = BorderStroke(1.5.dp, textColor.copy(alpha = 0.22f))
     ) {
         Box(
             modifier = Modifier
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f)
-                        )
-                    )
-                )
+                .background(Brush.linearGradient(colors = gradientColors))
                 .clickable(onClick = onEdit)
                 .padding(18.dp)
         ) {
@@ -600,12 +733,12 @@ private fun CentralThemeCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color.White.copy(alpha = 0.2f)
+                        color = badgeBg
                     ) {
                         Text(
                             text = talk.talkNumber.ifBlank { "THÈME" },
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
+                            color = textColor,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -621,7 +754,7 @@ private fun CentralThemeCard(
 
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color.White.copy(alpha = 0.2f)
+                        color = badgeBg
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -631,13 +764,13 @@ private fun CentralThemeCard(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = textColor,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = centralDurationText,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White
+                                color = textColor
                             )
                         }
                     }
@@ -646,7 +779,7 @@ private fun CentralThemeCard(
                 Text(
                     text = talk.title,
                     style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
+                    color = textColor,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -654,7 +787,7 @@ private fun CentralThemeCard(
                     Text(
                         text = talk.objective,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = textColor.copy(alpha = 0.88f),
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -671,13 +804,13 @@ private fun CentralThemeCard(
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.cd_edit_node),
-                            tint = Color.White.copy(alpha = 0.85f),
+                            tint = textColor.copy(alpha = 0.85f),
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Toucher pour modifier",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = textColor.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -701,9 +834,10 @@ private fun BranchClusterRow(
     onMoveBranch: (Int) -> Unit,
     onAddSubNode: () -> Unit,
     onEditSubNode: (SubNode) -> Unit,
+    onOpenReference: (SubNode) -> Unit,
     onMoveSubNode: (String, Int) -> Unit
 ) {
-    val branchColor = branchColorForIndex(branch.colorIndex)
+    val branchColor = branchColorForIndex(branch.colorIndex, LocalIsDarkTheme.current)
 
     val branchCard: @Composable () -> Unit = {
         BranchNodeCard(
@@ -745,6 +879,7 @@ private fun BranchClusterRow(
                         canMoveUp = idx > 0,
                         canMoveDown = idx < branch.subNodes.lastIndex,
                         onEdit = { onEditSubNode(node) },
+                        onOpenReference = { onOpenReference(node) },
                         onMoveUp = { onMoveSubNode(node.id, -1) },
                         onMoveDown = { onMoveSubNode(node.id, 1) },
                         modifier = Modifier.onGloballyPositioned { coords ->
@@ -829,7 +964,7 @@ private fun BranchNodeCard(
                             text = "$orderNumber",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = if (LocalIsDarkTheme.current) MaterialTheme.colorScheme.background else Color.White
                         )
                     }
 
@@ -918,9 +1053,7 @@ private fun BranchNodeCard(
                     IconButton(
                         onClick = onMoveUp,
                         enabled = orderNumber > 1,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("move_branch_up_${branch.id}")
+                        modifier = Modifier.testTag("move_branch_up_${branch.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
@@ -931,9 +1064,7 @@ private fun BranchNodeCard(
                     IconButton(
                         onClick = onMoveDown,
                         enabled = orderNumber < totalBranches,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("move_branch_down_${branch.id}")
+                        modifier = Modifier.testTag("move_branch_down_${branch.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
@@ -945,9 +1076,7 @@ private fun BranchNodeCard(
 
                 FilledTonalIconButton(
                     onClick = onAddSubNode,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("add_subnode_${branch.id}")
+                    modifier = Modifier.testTag("add_subnode_${branch.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -966,10 +1095,12 @@ private fun SubNodeCard(
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onEdit: () -> Unit,
+    onOpenReference: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isRefNode = (node.type == SubNodeType.VERSE_READ || node.type == SubNodeType.VERSE_REF) && node.reference.isNotBlank()
     Card(
         modifier = modifier
             .width(236.dp)
@@ -993,34 +1124,38 @@ private fun SubNodeCard(
                 SubNodeTypeChip(
                     type = node.type,
                     reference = node.reference,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .then(
+                            if (isRefNode) {
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(onClick = onOpenReference)
+                            } else Modifier
+                        )
                 )
 
                 Row {
                     IconButton(
                         onClick = onMoveUp,
                         enabled = canMoveUp,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("move_subnode_up_${node.id}")
+                        modifier = Modifier.testTag("move_subnode_up_${node.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = stringResource(R.string.cd_move_up),
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                     IconButton(
                         onClick = onMoveDown,
                         enabled = canMoveDown,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("move_subnode_down_${node.id}")
+                        modifier = Modifier.testTag("move_subnode_down_${node.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
                             contentDescription = stringResource(R.string.cd_move_down),
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -1048,12 +1183,28 @@ private fun SubNodeCard(
                 )
             }
 
-            if (node.verseFullText.isNotBlank()) {
-                Text(
-                    text = "Texte TMN (jw.org) inclus ✓",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
+            if (isRefNode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onOpenReference)
+                        .testTag("open_subnode_ref_${node.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoStories,
+                        contentDescription = "Ouvrir dans la Bible d'étude",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (node.verseFullText.isNotBlank()) "Lire (édition d'étude)" else "Ouvrir sur jw.org / wol",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -45,9 +46,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,26 +62,46 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.ImageStorageHelper
 import com.example.data.JwOrgVerseHelper
 import com.example.model.SpeechBranch
 import com.example.model.SpeechTalk
 import com.example.model.SubNode
 import com.example.model.SubNodeType
+import com.example.ui.components.JwStudyReaderDialog
+import com.example.ui.components.StudyReaderTarget
+import com.example.ui.components.StudySource
 import com.example.ui.components.icon
 import com.example.ui.components.labelFr
 import com.example.ui.theme.BranchPalette
+import com.example.ui.theme.BranchPaletteDark
+import com.example.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
 
 private val TALK_DURATION_PRESETS = listOf(5, 10, 15, 20, 30, 45)
 private val BRANCH_DURATION_PRESETS = listOf(2, 4, 5, 7, 10, 15)
+
+private enum class CreationMode(val label: String) {
+    GUIDED("Plan guidé (3 parties)"),
+    FROM_SCRATCH("De A à Z (personnalisé)"),
+    BLANK("Feuille blanche")
+}
+
+private data class DraftBranch(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val durationMinutes: Int
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -90,7 +113,8 @@ fun CreateOrEditTalkDialog(
         title: String,
         objective: String,
         durationMinutes: Int,
-        rescaleBranches: Boolean
+        rescaleBranches: Boolean,
+        initialBranches: List<SpeechBranch>?
     ) -> Unit
 ) {
     val initialDuration = initialTalk?.totalDurationMinutes?.takeIf { it > 0 } ?: 15
@@ -100,6 +124,19 @@ fun CreateOrEditTalkDialog(
     var durationMinutes by remember(initialTalk?.id) { mutableIntStateOf(initialDuration) }
     var rescaleBranches by remember(initialTalk?.id) { mutableStateOf(true) }
 
+    var creationMode by remember(initialTalk?.id) { mutableStateOf(CreationMode.GUIDED) }
+    val draftBranches = remember(initialTalk?.id) {
+        mutableStateListOf(
+            DraftBranch(title = "Introduction", durationMinutes = 3),
+            DraftBranch(title = "Développement", durationMinutes = 9),
+            DraftBranch(title = "Conclusion", durationMinutes = 3)
+        )
+    }
+    var newBranchTitle by remember { mutableStateOf("") }
+    var newBranchDuration by remember { mutableIntStateOf(4) }
+
+    val customTotalMinutes = draftBranches.sumOf { it.durationMinutes }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -107,7 +144,7 @@ fun CreateOrEditTalkDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .widthIn(max = 540.dp),
+                .widthIn(max = 560.dp),
             shape = MaterialTheme.shapes.large,
             tonalElevation = 6.dp
         ) {
@@ -118,9 +155,28 @@ fun CreateOrEditTalkDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (initialTalk == null) "Nouveau sujet / discours" else "Modifier le sujet et sa durée",
+                    text = if (initialTalk == null) "Créer un plan de A à Z" else "Modifier le sujet et sa durée",
                     style = MaterialTheme.typography.titleLarge
                 )
+
+                if (initialTalk == null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Structure de départ", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CreationMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = creationMode == mode,
+                                    onClick = { creationMode = mode },
+                                    label = { Text(mode.label) },
+                                    modifier = Modifier.testTag("creation_mode_${mode.name}")
+                                )
+                            }
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = number,
@@ -153,68 +209,201 @@ fun CreateOrEditTalkDialog(
                         .testTag("edit_talk_objective_input")
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Durée du sujet (minutes)", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                if (initialTalk == null && creationMode == CreationMode.FROM_SCRATCH) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        TALK_DURATION_PRESETS.forEach { preset ->
-                            FilterChip(
-                                selected = durationMinutes == preset,
-                                onClick = { durationMinutes = preset },
-                                label = { Text("$preset min") },
-                                modifier = Modifier.testTag("talk_duration_preset_$preset")
-                            )
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Parties du plan (${draftBranches.size})",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Text(
+                                    text = "Total : $customTotalMinutes min",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            draftBranches.forEachIndexed { idx, branch ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}. ${branch.title}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = {
+                                                if (branch.durationMinutes > 1) {
+                                                    draftBranches[idx] = branch.copy(durationMinutes = branch.durationMinutes - 1)
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("draft_branch_minus_$idx")
+                                        ) {
+                                            Icon(Icons.Rounded.Remove, contentDescription = "Retirer 1 min")
+                                        }
+                                        Text(
+                                            text = "${branch.durationMinutes}m",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                if (branch.durationMinutes < 180) {
+                                                    draftBranches[idx] = branch.copy(durationMinutes = branch.durationMinutes + 1)
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("draft_branch_plus_$idx")
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = "Ajouter 1 min")
+                                        }
+                                        IconButton(
+                                            onClick = { draftBranches.removeAt(idx) },
+                                            modifier = Modifier.testTag("draft_branch_delete_$idx")
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Retirer cette partie",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = newBranchTitle,
+                                    onValueChange = { newBranchTitle = it },
+                                    label = { Text("Nouvelle partie") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("draft_branch_title_input")
+                                )
+                                OutlinedTextField(
+                                    value = newBranchDuration.toString(),
+                                    onValueChange = { txt ->
+                                        txt.filter { it.isDigit() }.toIntOrNull()?.let {
+                                            newBranchDuration = it.coerceIn(1, 180)
+                                        }
+                                    },
+                                    label = { Text("Min") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.width(68.dp)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val clean = newBranchTitle.trim()
+                                        if (clean.isNotEmpty()) {
+                                            draftBranches.add(
+                                                DraftBranch(
+                                                    title = clean,
+                                                    durationMinutes = newBranchDuration
+                                                )
+                                            )
+                                            newBranchTitle = ""
+                                            newBranchDuration = 4
+                                        }
+                                    },
+                                    enabled = newBranchTitle.isNotBlank(),
+                                    modifier = Modifier.testTag("draft_branch_add_button")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = "Ajouter la partie",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                         }
                     }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { durationMinutes = (durationMinutes - 1).coerceAtLeast(1) },
-                            modifier = Modifier.testTag("talk_duration_minus")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Durée du sujet (minutes)", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Rounded.Remove, contentDescription = "Diminuer")
+                            TALK_DURATION_PRESETS.forEach { preset ->
+                                FilterChip(
+                                    selected = durationMinutes == preset,
+                                    onClick = { durationMinutes = preset },
+                                    label = { Text("$preset min") },
+                                    modifier = Modifier.testTag("talk_duration_preset_$preset")
+                                )
+                            }
                         }
-                        OutlinedTextField(
-                            value = durationMinutes.toString(),
-                            onValueChange = { text ->
-                                val parsed = text.filter { it.isDigit() }.toIntOrNull()
-                                if (parsed != null) durationMinutes = parsed.coerceIn(1, 240)
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .width(96.dp)
-                                .testTag("talk_duration_input")
-                        )
-                        OutlinedButton(
-                            onClick = { durationMinutes = (durationMinutes + 1).coerceAtMost(240) },
-                            modifier = Modifier.testTag("talk_duration_plus")
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Augmenter")
-                        }
-                    }
 
-                    if (initialTalk != null && initialTalk.branches.isNotEmpty()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { rescaleBranches = !rescaleBranches }
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Checkbox(
-                                checked = rescaleBranches,
-                                onCheckedChange = { rescaleBranches = it },
-                                modifier = Modifier.testTag("rescale_branches_checkbox")
+                            OutlinedButton(
+                                onClick = { durationMinutes = (durationMinutes - 1).coerceAtLeast(1) },
+                                modifier = Modifier.testTag("talk_duration_minus")
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Diminuer")
+                            }
+                            OutlinedTextField(
+                                value = durationMinutes.toString(),
+                                onValueChange = { text ->
+                                    val parsed = text.filter { it.isDigit() }.toIntOrNull()
+                                    if (parsed != null) durationMinutes = parsed.coerceIn(1, 240)
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .width(96.dp)
+                                    .testTag("talk_duration_input")
                             )
-                            Text(
-                                text = "Adapter proportionnellement le temps des ${initialTalk.branches.size} parties",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            OutlinedButton(
+                                onClick = { durationMinutes = (durationMinutes + 1).coerceAtMost(240) },
+                                modifier = Modifier.testTag("talk_duration_plus")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Augmenter")
+                            }
+                        }
+
+                        if (initialTalk != null && initialTalk.branches.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { rescaleBranches = !rescaleBranches }
+                            ) {
+                                Checkbox(
+                                    checked = rescaleBranches,
+                                    onCheckedChange = { rescaleBranches = it },
+                                    modifier = Modifier.testTag("rescale_branches_checkbox")
+                                )
+                                Text(
+                                    text = "Adapter proportionnellement le temps des ${initialTalk.branches.size} parties",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }
@@ -226,11 +415,35 @@ fun CreateOrEditTalkDialog(
                     TextButton(onClick = onDismiss) { Text("Annuler") }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { onSave(number, title, objective, durationMinutes, rescaleBranches) },
+                        onClick = {
+                            val branchesToPass: List<SpeechBranch>? = if (initialTalk == null) {
+                                when (creationMode) {
+                                    CreationMode.GUIDED -> null
+                                    CreationMode.BLANK -> emptyList()
+                                    CreationMode.FROM_SCRATCH -> draftBranches.mapIndexed { idx, db ->
+                                        SpeechBranch(
+                                            id = UUID.randomUUID().toString(),
+                                            title = db.title,
+                                            durationMinutes = db.durationMinutes.coerceIn(1, 180),
+                                            colorIndex = idx % 6,
+                                            subNodes = emptyList()
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+                            val effectiveDuration = if (initialTalk == null && creationMode == CreationMode.FROM_SCRATCH && customTotalMinutes > 0) {
+                                customTotalMinutes
+                            } else {
+                                durationMinutes
+                            }
+                            onSave(number, title, objective, effectiveDuration, rescaleBranches, branchesToPass)
+                        },
                         enabled = title.isNotBlank(),
                         modifier = Modifier.testTag("save_talk_meta_button")
                     ) {
-                        Text(if (initialTalk == null) "Créer le sujet" else "Enregistrer")
+                        Text(if (initialTalk == null) "Créer le plan" else "Enregistrer")
                     }
                 }
             }
@@ -330,11 +543,14 @@ fun EditBranchDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Couleur de la branche", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BranchPalette.forEachIndexed { index, color ->
+                    val isDark = LocalIsDarkTheme.current
+                    val palette = if (isDark) BranchPaletteDark else BranchPalette
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        palette.forEachIndexed { index, color ->
                             val selected = colorIndex == index
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(40.dp)
                                     .clip(CircleShape)
                                     .background(color)
@@ -346,7 +562,7 @@ fun EditBranchDialog(
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Sélectionnée",
-                                        tint = Color.White,
+                                        tint = if (isDark) MaterialTheme.colorScheme.background else Color.White,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -415,6 +631,8 @@ fun EditSubNodeDialog(
     var reference by remember { mutableStateOf(initialNode?.reference ?: "") }
     var verseFullText by remember { mutableStateOf(initialNode?.verseFullText ?: "") }
     var imagePath by remember { mutableStateOf(initialNode?.imagePath ?: "") }
+    var inAppReaderTarget by remember { mutableStateOf<StudyReaderTarget?>(null) }
+    var showAiIllustrationDialog by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -535,7 +753,7 @@ fun EditSubNodeDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Traduction du monde nouveau (jw.org)",
+                                    text = JwOrgVerseHelper.JW_STUDY_BIBLE_EDITION_LABEL,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -556,8 +774,35 @@ fun EditSubNodeDialog(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { JwOrgVerseHelper.openOnJwOrg(context, reference) },
+                                    onClick = {
+                                        inAppReaderTarget = StudyReaderTarget(
+                                            reference = reference,
+                                            noteText = text,
+                                            localVerseText = verseFullText,
+                                            initialSource = StudySource.JW_STUDY_BIBLE
+                                        )
+                                    },
                                     modifier = Modifier.testTag("open_jworg_verse_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoStories,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Bible d'étude (jw.org)")
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        inAppReaderTarget = StudyReaderTarget(
+                                            reference = reference,
+                                            noteText = text,
+                                            localVerseText = verseFullText,
+                                            initialSource = StudySource.WOL_LIBRARY
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("open_wol_verse_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -565,7 +810,7 @@ fun EditSubNodeDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Consulter sur jw.org")
+                                    Text("wol.jw.org")
                                 }
                             }
                         }
@@ -574,7 +819,7 @@ fun EditSubNodeDialog(
                     OutlinedTextField(
                         value = verseFullText,
                         onValueChange = { verseFullText = it },
-                        label = { Text("Texte du verset (Traduction du monde nouveau — jw.org)") },
+                        label = { Text("Texte du verset (Traduction du monde nouveau — édition d'étude)") },
                         minLines = 3,
                         maxLines = 6,
                         modifier = Modifier
@@ -606,9 +851,7 @@ fun EditSubNodeDialog(
                             if (imagePath.isNotBlank()) {
                                 IconButton(
                                     onClick = { imagePath = "" },
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .testTag("remove_illustration_button")
+                                    modifier = Modifier.testTag("remove_illustration_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
@@ -629,6 +872,21 @@ fun EditSubNodeDialog(
                                     .clip(RoundedCornerShape(12.dp))
                                     .testTag("edit_illustration_preview")
                             )
+                        }
+
+                        OutlinedButton(
+                            onClick = { showAiIllustrationDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("generate_ai_illustration_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.ai_illustration_button))
                         }
 
                         OutlinedButton(
@@ -690,5 +948,27 @@ fun EditSubNodeDialog(
                 }
             }
         }
+    }
+
+    inAppReaderTarget?.let { target ->
+        JwStudyReaderDialog(
+            target = target,
+            onDismiss = { inAppReaderTarget = null }
+        )
+    }
+
+    if (showAiIllustrationDialog) {
+        val suggestedPrompt = listOf(text.trim(), reference.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" — ")
+        AiIllustrationDialog(
+            initialPrompt = suggestedPrompt,
+            contextTitle = reference,
+            onDismiss = { showAiIllustrationDialog = false },
+            onApplyImage = { generatedPath ->
+                imagePath = generatedPath
+                showAiIllustrationDialog = false
+            }
+        )
     }
 }

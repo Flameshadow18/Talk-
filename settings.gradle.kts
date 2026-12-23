@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "OrateurMind"
+rootProject.name = "Fil d'Orateur"
 
 include(":app")
