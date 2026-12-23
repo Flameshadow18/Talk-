@@ -279,7 +279,11 @@ fun LibraryScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Sélectionnez un discours pour afficher son aperçu.",
+                                text = if (talks.isEmpty()) {
+                                    "Aucun plan disponible. Créez un discours ou importez un plan."
+                                } else {
+                                    "Sélectionnez un discours pour afficher son aperçu."
+                                },
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

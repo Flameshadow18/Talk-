@@ -1,10 +1,11 @@
-import { createDemoTalk } from '../data/demoTalk';
 import { SpeechLibraryBackup, SpeechTalk } from '../types/speech';
 
 const STORAGE_TALKS_KEY = 'orateurmind_talks_v1';
 const STORAGE_DARK_MODE_KEY = 'fil_dorateur_dark_mode';
 const STORAGE_GEMINI_API_KEY = 'orateurmind_gemini_api_key';
 const STORAGE_GEMINI_IMAGE_MODEL = 'orateurmind_gemini_image_model';
+const STORAGE_DEMO_PURGED_KEY = 'orateurmind_demo_purged_v1';
+const LEGACY_DEMO_TALK_ID = 'demo-qui-est-votre-dieu';
 
 export const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image';
 
@@ -12,19 +13,26 @@ export function loadTalks(): SpeechTalk[] {
   try {
     const raw = localStorage.getItem(STORAGE_TALKS_KEY);
     if (!raw) {
-      const seeded = [createDemoTalk()];
-      saveTalks(seeded);
-      return seeded;
+      localStorage.setItem(STORAGE_DEMO_PURGED_KEY, 'true');
+      return [];
     }
     const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed as SpeechTalk[];
+    if (!Array.isArray(parsed)) {
+      return [];
     }
-    const seeded = [createDemoTalk()];
-    saveTalks(seeded);
-    return seeded;
+    const talks = parsed as SpeechTalk[];
+    const alreadyPurged = localStorage.getItem(STORAGE_DEMO_PURGED_KEY) === 'true';
+    if (!alreadyPurged) {
+      const cleaned = talks.filter((t) => t.id !== LEGACY_DEMO_TALK_ID);
+      localStorage.setItem(STORAGE_DEMO_PURGED_KEY, 'true');
+      if (cleaned.length !== talks.length) {
+        saveTalks(cleaned);
+      }
+      return cleaned;
+    }
+    return talks;
   } catch {
-    return [createDemoTalk()];
+    return [];
   }
 }
 

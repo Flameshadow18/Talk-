@@ -7,9 +7,11 @@ import com.example.model.SubNodeType
 
 object DemoTalkProvider {
 
+    const val DEMO_TALK_ID = "demo-qui-est-votre-dieu"
+
     fun createDemoTalk(): SpeechTalk {
         return SpeechTalk(
-            id = "demo-qui-est-votre-dieu",
+            id = DEMO_TALK_ID,
             talkNumber = "N° 1",
             title = "Qui est votre Dieu ?",
             objective = "Aider l'auditoire à examiner ce qui occupe la première place dans sa vie et à bâtir une amitié personnelle avec Jéhovah, le seul vrai Dieu.",

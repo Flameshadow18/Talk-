@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.DemoTalkProvider
 import com.example.data.ImageStorageHelper
 import com.example.data.SpeechDatabase
 import com.example.data.SpeechRepository
@@ -103,7 +104,10 @@ class OrateurViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch {
-            repository.ensureDemoSeeded()
+            if (!prefs.getBoolean(KEY_DEMO_PURGED, false)) {
+                repository.deleteTalk(DemoTalkProvider.DEMO_TALK_ID)
+                prefs.edit().putBoolean(KEY_DEMO_PURGED, true).apply()
+            }
         }
     }
 
@@ -597,5 +601,6 @@ class OrateurViewModel(application: Application) : AndroidViewModel(application)
     companion object {
         const val PREFS_NAME = "fil_dorateur_prefs"
         const val KEY_DARK_MODE = "dark_mode"
+        const val KEY_DEMO_PURGED = "demo_talk_purged_v1"
     }
 }

@@ -168,9 +168,32 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 borderRadius: 18,
                 border: '1px dashed var(--outline)',
                 color: 'var(--text-muted)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
               }}
             >
-              Aucun discours trouvé. Créez un nouveau plan ou importez un texte brut.
+              <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text)' }}>
+                {searchQuery.trim()
+                  ? 'Aucun discours trouvé'
+                  : 'Votre bibliothèque est vide'}
+              </div>
+              <p style={{ margin: 0, maxWidth: 420, fontSize: '0.88rem', lineHeight: 1.45 }}>
+                {searchQuery.trim()
+                  ? 'Essayez un autre mot-clé ou effacez la recherche.'
+                  : 'Créez un plan de A à Z ou importez un plan texte brut pour démarrer votre première carte mentale.'}
+              </p>
+              {!searchQuery.trim() && (
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <button className="btn btn-primary" onClick={onCreateClick}>
+                    <FilePlus2 size={16} /> Créer de A à Z
+                  </button>
+                  <button className="btn btn-outline" onClick={onImportOutlineClick}>
+                    <FileText size={16} /> Importer un plan
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             talks.map((talk) => {
@@ -380,7 +403,24 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               );
             })}
           </div>
-        ) : null}
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 28,
+              textAlign: 'center',
+              color: 'var(--text-muted)',
+              fontSize: '0.9rem',
+              lineHeight: 1.5,
+            }}
+          >
+            Aucun plan disponible pour le moment. Créez un discours ou importez un plan depuis la
+            bibliothèque.
+          </div>
+        )}
       </aside>
 
       {/* Mobile / Narrow Modal Study Reader */}

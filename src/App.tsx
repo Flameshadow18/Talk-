@@ -50,7 +50,10 @@ const INITIAL_TIMER: TimerState = {
 
 export function App() {
   const [talks, setTalks] = useState<SpeechTalk[]>(() => loadTalks());
-  const [activeTalkId, setActiveTalkId] = useState<string | null>(() => loadTalks()[0]?.id ?? null);
+  const [activeTalkId, setActiveTalkId] = useState<string | null>(() => {
+    const initial = loadTalks();
+    return initial[0]?.id ?? null;
+  });
   const [tab, setTab] = useState<AppTab>('LIBRARY');
   const [searchQuery, setSearchQuery] = useState('');
   const [isDark, setIsDark] = useState<boolean>(() => loadDarkMode());
@@ -330,7 +333,10 @@ export function App() {
             </button>
             <button
               className="nav-item"
-              onClick={() => activeTalk && openInPupitre(activeTalk)}
+              onClick={() => {
+                if (activeTalk) openInPupitre(activeTalk);
+                else showToast("Créez ou importez d'abord un plan.");
+              }}
             >
               <PlayCircle size={18} /> Mode Pupitre
             </button>
@@ -401,7 +407,10 @@ export function App() {
           </button>
           <button
             className="rail-item"
-            onClick={() => activeTalk && openInPupitre(activeTalk)}
+            onClick={() => {
+              if (activeTalk) openInPupitre(activeTalk);
+              else showToast("Créez ou importez d'abord un plan.");
+            }}
           >
             <PlayCircle size={20} />
             <span>Pupitre</span>
@@ -457,10 +466,6 @@ export function App() {
                 showToast('Discours dupliqué');
               }}
               onDelete={(talkId) => {
-                if (talks.length <= 1) {
-                  showToast('Conservez au moins un discours.');
-                  return;
-                }
                 setTalks((prev) => prev.filter((t) => t.id !== talkId));
                 if (activeTalkId === talkId) setActiveTalkId(null);
                 showToast('Discours supprimé');
@@ -644,7 +649,10 @@ export function App() {
           </button>
           <button
             className="bottom-nav-item"
-            onClick={() => activeTalk && openInPupitre(activeTalk)}
+            onClick={() => {
+              if (activeTalk) openInPupitre(activeTalk);
+              else showToast("Créez ou importez d'abord un plan.");
+            }}
           >
             <PlayCircle size={20} />
             <span>Pupitre</span>
